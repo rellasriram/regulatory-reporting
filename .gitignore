@@ -26,3 +26,6 @@ output/screenshots/*
 !output/screenshots/affected-account-investigation.png
 !output/screenshots/financial-reconciliation-bridge.png
 !output/screenshots/bhdm1766-connected-flow.png
+
+# Temporary presentation chart workbooks
+.chart-data-*/
