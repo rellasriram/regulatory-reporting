@@ -1,0 +1,23 @@
+{
+  "code": "BHDM1766",
+  "schedule": "HC-C",
+  "item": "4",
+  "destination_code": "BHDM1545",
+  "destination_item": "9.b.(1)",
+  "status": "Working scenario \u2014 historical implementation and classification require approval",
+  "table": "warehouse.loan_positions",
+  "capital_table": "capital.exposure_risk",
+  "classification": {
+    "margin_loan": "CASE WHEN (product_code = 'MARGIN' OR margin_indicator = 1) AND use_of_proceeds_code IN ('SECURITIES_PURCHASE', 'SECURITIES_CARRY') THEN 1 ELSE 0 END"
+  },
+  "rules": {
+    "existing": "CASE WHEN booking_office_country = 'US' AND borrower_sector = 'COMMERCIAL' AND secured_real_estate = 0 AND purpose_code <> 'SECURITIES' THEN drawn_balance ELSE 0 END",
+    "revised": "CASE WHEN booking_office_country = 'US' AND borrower_sector = 'COMMERCIAL' AND secured_real_estate = 0 AND purpose_code <> 'SECURITIES' AND margin_loan = 0 THEN drawn_balance ELSE 0 END"
+  },
+  "assumptions": [
+    "The existing implementation uses purpose_code and does not explicitly test the margin-loan classification.",
+    "Some margin facilities are coded BUSINESS in the purpose field; product_code and margin_indicator identify the gap.",
+    "Exposure at default and risk weights are supplied by the capital engine and held constant. The PDF edit does not prescribe new risk weights.",
+    "The affected facilities have verified securities-purchase/carrying use of proceeds. Non-purpose margin facilities are not automatically routed by this predicate."
+  ]
+}

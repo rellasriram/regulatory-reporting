@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Y9C-2026-0331 · HC-C change review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,560;0,8..60,650;1,8..60,400;1,8..60,560&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1c1916;
+    --ink-soft: #4a453e;
+    --muted: #6f685f;
+    --rule: #d2c8b8;
+    --rule-strong: #b7ad9c;
+    --paper: #e8e2d6;
+    --sheet: #f7f4ee;
+    --sheet-2: #fbf9f5;
+    --oxide: #8f3418;
+    --oxide-wash: #f3e4dc;
+    --pine: #1d4634;
+    --pine-wash: #e4eee8;
+    --brass: #7a5b22;
+    --brass-wash: #f3ead6;
+    --stone: #5c564e;
+    --danger-line: #a33b24;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Public Sans", "Avenir Next", "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    background-image: radial-gradient(rgba(70, 55, 30, 0.035) 0.6px, transparent 0.6px);
+    background-size: 3px 3px;
+  }
+
+  button, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--oxide);
+    outline-offset: 2px;
+  }
+
+  .wrap {
+    position: relative;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 28px 80px;
+  }
+
+  .slug {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--rule-strong);
+    padding-bottom: 8px;
+  }
+
+  header.mast {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: end;
+    padding: 22px 0 18px;
+  }
+  .kicker {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--oxide);
+    margin: 0 0 6px;
+  }
+  h1 {
+    font-family: "Source Serif 4", "Iowan Old Style", Palatino, serif;
+    font-weight: 560;
+    font-size: 34px;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .filemeta {
+    text-align: right;
+    font-size: 13px;
+    color: var(--ink-soft);
+    line-height: 1.55;
+  }
+  .filemeta strong { font-weight: 600; color: var(--ink); }
+  .deadline {
+    display: inline-block;
+    margin-top: 6px;
+    border-top: 1px solid var(--ink);
+    padding-top: 4px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+  }
+
+  .question {
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 22px;
+    font-weight: 560;
+    line-height: 1.3;
+    max-width: 38em;
+    margin: 6px 0 22px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    align-items: flex-end;
+    padding-left: 12px;
+  }
+  .tab {
+    appearance: none;
+    background: #ddd6c8;
+    border: 1px solid var(--rule-strong);
+    border-bottom: none;
+    border-radius: 2px 2px 0 0;
+    padding: 9px 14px 11px;
+    text-align: left;
+    min-width: 240px;
+    color: var(--ink-soft);
+  }
+  .tab small {
+    display: block;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .tab b { font-weight: 600; display: block; font-size: 13.5px; color: var(--ink); }
+  .tab.active {
+    background: var(--sheet);
+    color: var(--ink);
+    position: relative;
+    z-index: 1;
+    padding-bottom: 12px;
+  }
+
+  .sheet {
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    padding: 22px 26px 18px;
+  }
+
+  .redline {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    gap: 8px 18px;
+    border-left: 3px solid var(--danger-line);
+    padding-left: 16px;
+  }
+  .redline .src {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--oxide);
+    padding-top: 4px;
+  }
+  .redline h2 {
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 16px;
+    font-weight: 650;
+    margin: 0 0 8px;
+  }
+  .redline p {
+    margin: 0 0 8px;
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 15.5px;
+    line-height: 1.45;
+  }
+  del {
+    color: #7a3a32;
+    text-decoration: line-through;
+    background: #f6e6e2;
+  }
+  ins {
+    color: var(--pine);
+    text-decoration: none;
+    background: #e5f0e6;
+    border-bottom: 1px solid #8eae96;
+  }
+  .cite {
+    margin: 10px 0 0;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+  }
+  .cite a { color: var(--ink-soft); }
+
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+    gap: 0;
+    margin-top: 18px;
+    border: 1px solid var(--rule-strong);
+    background: var(--sheet-2);
+  }
+
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--rule);
+    background: #f3efe6;
+  }
+  .col-head h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .col-head span {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .schedule { border-right: 1px solid var(--rule); }
+  .row {
+    display: grid;
+    grid-template-columns: 36px 74px minmax(0, 1fr);
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--rule);
+    padding: 11px 14px 12px;
+    border-left: 3px solid transparent;
+  }
+  .row:hover { background: #f3efe6; }
+  .row.open { background: #fffdf8; border-left-color: var(--oxide); }
+  .rank {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+  .lineno {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    padding-top: 2px;
+  }
+  .lineno .mark {
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--oxide);
+    font-weight: 500;
+  }
+  .caption { font-size: 14.5px; font-weight: 500; }
+  .mdrm {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px;
+    color: var(--ink-soft);
+    margin-top: 2px;
+  }
+  .why {
+    margin: 5px 0 0;
+    color: var(--ink-soft);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .why em { font-style: italic; font-family: "Source Serif 4", Palatino, serif; }
+  .rowmeta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .stamp {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid var(--rule-strong);
+    padding: 2px 6px;
+    color: var(--muted);
+  }
+  .stamp.in { color: var(--pine); border-color: #8eae96; background: var(--pine-wash); }
+  .stamp.boundary { color: var(--brass); border-color: #d4c293; background: var(--brass-wash); }
+  .stamp.out { color: var(--stone); background: #eeeae3; }
+  .score {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .dossier { padding: 0 0 8px; min-height: 100%; background: var(--sheet); }
+  .block { padding: 14px 16px 4px; }
+  .block h4 {
+    margin: 0 0 8px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .passage {
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 15px;
+    line-height: 1.45;
+    margin: 0 0 8px;
+  }
+  .passage .lbl {
+    display: block;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+
+  .decisions { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 16px 12px; }
+  .decisions button {
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .decisions button[aria-pressed="true"][data-v="in"] { background: var(--pine); color: #f4faf6; border-color: var(--pine); }
+  .decisions button[aria-pressed="true"][data-v="boundary"] { background: var(--brass); color: #fffaf0; border-color: var(--brass); }
+  .decisions button[aria-pressed="true"][data-v="out"] { background: var(--stone); color: #f7f4ee; border-color: var(--stone); }
+
+  ol.trace { list-style: none; margin: 0; padding: 0 16px 8px; }
+  ol.trace li {
+    position: relative;
+    padding: 0 0 12px 16px;
+    border-left: 1px solid var(--rule-strong);
+  }
+  ol.trace li:last-child { border-left-color: transparent; }
+  ol.trace li::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: 4px;
+    width: 7px;
+    height: 7px;
+    background: var(--sheet);
+    border: 1px solid var(--ink);
+  }
+  ol.trace li.gap::before { border-style: dashed; }
+  ol.trace li.illus::before { background: var(--brass-wash); border-color: var(--brass); }
+  .trace .k {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .trace .t { font-size: 14px; margin-top: 2px; }
+  .trace .d { color: var(--ink-soft); font-size: 13px; margin-top: 2px; }
+
+  ul.tasks { margin: 0; padding: 0 16px 8px 32px; }
+  ul.tasks li { margin: 0 0 6px; font-size: 14px; }
+
+  .ask { padding: 8px 16px 16px; border-top: 1px solid var(--rule); margin-top: 8px; }
+  .ask p.hint { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+  .prompts { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+  .prompts button {
+    text-align: left;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--rule);
+    padding: 5px 0;
+    color: var(--ink-soft);
+    font-family: "Source Serif 4", Palatino, serif;
+    font-style: italic;
+  }
+  .prompts button:hover { color: var(--ink); }
+  .askrow { display: flex; gap: 8px; }
+  .askrow input {
+    flex: 1;
+    border: none;
+    border-bottom: 1px solid var(--ink);
+    background: transparent;
+    padding: 6px 0;
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 15px;
+  }
+  .askrow button {
+    background: var(--ink);
+    color: var(--sheet);
+    border: none;
+    padding: 6px 12px;
+  }
+  .answer {
+    margin-top: 10px;
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .answer .from {
+    display: block;
+    margin-top: 6px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    font-style: normal;
+    color: var(--muted);
+  }
+
+  .record {
+    margin-top: 18px;
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    padding: 16px 18px 18px;
+  }
+  .record h3 {
+    font-family: "Source Serif 4", Palatino, serif;
+    font-weight: 650;
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  .record .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .record-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 18px;
+  }
+  .record h4 {
+    margin: 0 0 8px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .record ul { margin: 0; padding-left: 18px; }
+  .record li { margin: 0 0 6px; font-size: 14px; }
+  .empty { color: var(--muted); font-size: 13.5px; margin: 0; }
+  .note label {
+    display: block;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 88px;
+    border: none;
+    border-bottom: 1px solid var(--ink);
+    background: transparent;
+    resize: vertical;
+    padding: 4px 0;
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  footer.sources {
+    margin-top: 22px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  footer.sources ol { margin: 6px 0 0; padding-left: 18px; }
+  footer.sources a { color: var(--ink-soft); }
+
+  .empty-scope {
+    padding: 28px 18px 32px;
+    font-family: "Source Serif 4", Palatino, serif;
+    font-size: 17px;
+    line-height: 1.4;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 900px) {
+    .wrap { padding: 16px 14px 48px; }
+    header.mast, .work, .record-grid, .redline { grid-template-columns: 1fr; display: grid; }
+    .filemeta, .slug { text-align: left; }
+    .slug { flex-direction: column; gap: 4px; }
+    .schedule { border-right: none; border-bottom: 1px solid var(--rule); }
+    .tabs { flex-direction: column; padding-left: 0; }
+    .tab { min-width: 0; }
+    h1 { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="slug">
+    <span>Preview of the review screen · not a trained model</span>
+    <span>Sample scores · analyst decision is the record</span>
+  </div>
+
+  <header class="mast">
+    <div>
+      <p class="kicker">FR Y-9C · Consolidated financial statements for holding companies</p>
+      <h1>Change review</h1>
+    </div>
+    <div class="filemeta" id="filemeta"></div>
+  </header>
+
+  <p class="question" id="question"></p>
+
+  <div class="tabs" id="tabs" role="tablist"></div>
+
+  <article class="sheet">
+    <div class="redline" id="redline"></div>
+  </article>
+
+  <section class="work">
+    <div class="schedule">
+      <div class="col-head">
+        <h3>Lines to review</h3>
+        <span id="progress"></span>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <div class="dossier" id="dossier"></div>
+  </section>
+
+  <section class="record">
+    <h3 id="record-title">Review record</h3>
+    <p class="sub" id="record-sub"></p>
+    <div class="record-grid">
+      <div>
+        <h4>In scope</h4>
+        <div id="rec-in"></div>
+      </div>
+      <div>
+        <h4>Boundary only</h4>
+        <div id="rec-boundary"></div>
+      </div>
+      <div>
+        <h4>Set aside</h4>
+        <div id="rec-out"></div>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <h4 style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500">Work that follows the lines you kept</h4>
+      <div id="rec-tasks"></div>
+    </div>
+    <div class="note" style="margin-top:16px">
+      <label for="analyst-note">Note to keep with this file</label>
+      <textarea id="analyst-note" placeholder="What you still need from the instruction PDF, the MDRM extract, or the people who own the mapping."></textarea>
+    </div>
+  </section>
+
+  <footer class="sources">
+    <div>Sources for the change text and the line identifiers. Anything marked illustrative, and every score, is preview material.</div>
+    <ol>
+      <li>Board of Governors, final notice, Financial Statements for Holding Companies, 90 FR 56756 (Dec. 8, 2025). Effective March 31, 2026, with best-efforts use of the new NDFI definitions from December 31, 2025. <a href="https://www.federalregister.gov/documents/2025/12/08/2025-22264/agency-information-collection-activities-announcement-of-board-approval-under-delegated-authority">federalregister.gov</a></li>
+      <li>Supporting statement for the FR Y-9 (OMB No. 7100-0128), Schedule HC-C items 9.a, 9.b.(1), Memorandum item 2, and new Memorandum items 10.a–10.e. Memorandum item 10 is collected from holding companies with $10 billion or more in total assets, and 10.a through 10.e sum to item 9.a.</li>
+      <li>FR Y-9C user guide line map: 9.a BHCKJ454 / BHDMJ454; 9.b.(1) BHCK1545 / BHDM1545; 9.b.(2) BHCKJ451; 9.b.(3) BHCKKX57. MDRM item J454 is Schedule HC-C item 9.a. <a href="https://www.federalreserve.gov/apps/mdrm/data-dictionary/search/item?keyword=J454">federalreserve.gov/apps/mdrm</a></li>
+      <li>March 31, 2025 transmittal: edit 6896 revised, Schedule HC-R, quality edit, target HC-R (Part II) item 1.c, MDRM BHCKD958, effective 2025-03-31. <a href="https://www.minneapolisfed.org/-/media/assets/banking/statistical-and-structure-reports/supervisory-reports/y9_250331.pdf">Minneapolis Fed letter</a></li>
+    </ol>
+  </footer>
+</div>
+
+<script>
+const changes = [
+  {
+    id: "ndfi",
+    tabKicker: "Required · March 31, 2026",
+    tabTitle: "HC-C instructions · NDFI loans",
+    fileNo: "Y9C-2026-0331",
+    schedule: "Schedule HC-C · Loans and lease financing receivables",
+    deadline: "Report date March 31, 2026",
+    window: "Best efforts opened Dec 31, 2025",
+    question: "Which loan lines does the NDFI revision put in scope, and what has to be implemented and tested before the March 31, 2026 report?",
+    redline: [
+      {
+        src: "Item 9.a",
+        html: `<h2>Loans to nondepository financial institutions</h2>
+          <p>The instructions for item 9.a are revised to say which loans belong on this line. Amounts reported here <ins>include loans to securities brokers and dealers, and loans to investment firms and mutual funds</ins>. They <ins>exclude loans secured by real estate</ins> (those stay on item 1) and <ins>exclude loans for purchasing or carrying securities, including margin loans</ins> (those go to item 9.b.(1)).</p>`
+      },
+      {
+        src: "Item 9.b.(1)",
+        html: `<h2>Loans for purchasing or carrying securities</h2>
+          <p>The caption changes from <del>loans for purchasing or carrying securities (secured and unsecured)</del> to <ins>loans for purchasing or carrying securities, including margin loans</ins>. The line includes purpose and non-purpose securities-based margin loans, regardless of borrower type, when the loan is predominantly secured (more than half the collateral) by securities with readily determinable fair values. Loans to depository institutions, and to banks in foreign countries, are not pulled onto this line. They remain on item 2. The Board removed two exclusions from the 9.b.(1) instructions that had suggested otherwise.</p>`
+      },
+      {
+        src: "Memo 10",
+        html: `<h2>New breakout of item 9.a</h2>
+          <p>Memorandum item 10, currently unused, is renamed <ins>Loans to nondepository financial institutions</ins>, with 10.a mortgage credit intermediaries, 10.b business credit intermediaries, 10.c private equity funds, 10.d consumer credit intermediaries, and 10.e other. The five subitems sum to item 9.a. They are collected only from holding companies with <ins>$10 billion or more in total assets</ins>.</p>`
+      },
+      {
+        src: "Memo 2",
+        html: `<h2>A cross-reference, not a new loan category</h2>
+          <p>Memorandum item 2 (commercial real estate, construction, and land development not secured by real estate) is revised so that it also picks up amounts reported in item 9.a and item 9.b, where they qualify. Item 4, commercial and industrial loans, is not revised by this notice.</p>`
+      }
+    ],
+    cite: `Paraphrased from the FR Y-9 supporting statement adopted with 90 FR 56756 (Dec. 8, 2025). This is not a facsimile of the instruction-book page. The built tool will show the extracted PDF passage next to this summary.`,
+    lines: [
+      {
+        id: "9a",
+        rank: "01",
+        line: "9.a",
+        caption: "Loans to nondepository financial institutions",
+        mdrm: "BHCKJ454 consolidated · BHDMJ454 domestic",
+        score: "0.94",
+        decision: "in",
+        mark: "",
+        why: "The notice rewrites this line’s instructions and adds counterparties that were not named the same way before.",
+        before: "Item 9.a collects loans to nondepository financial institutions. The pre-change instructions are the baseline the mapping was built against.",
+        after: "Include loans to securities brokers and dealers and loans to investment firms and mutual funds. Exclude loans secured by real estate (item 1) and loans for purchasing or carrying securities, including margin loans (item 9.b.(1)).",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 9.a, column A and column B", d: "Both the consolidated series and the domestic-offices series are on the form." },
+          { kind: "public", k: "MDRM", t: "BHCKJ454 and BHDMJ454", d: "Public dictionary: series J454, FR Y-9C, Schedule HC-C item 9.a, open since March 31, 2010." },
+          { kind: "public", k: "Instruction constraint", t: "Two exclusions are part of the definition", d: "Real-estate-secured loans report on item 1. Margin loans report on item 9.b.(1). A balance that fails either test does not belong in J454." },
+          { kind: "public", k: "Footing", t: "Memorandum items 10.a through 10.e sum to 9.a", d: "Only when total assets are $10 billion or more. Below that threshold, 9.a is still reported and Memorandum item 10 is not collected." },
+          { kind: "gap", k: "Institution source", t: "No general-ledger mapping is on file", d: "The public instructions say what the line means. They do not say which accounts in a holding company’s systems roll into it. That attachment stays open until someone supplies it." }
+        ],
+        tasks: [
+          "Re-read the mapping rules for BHCKJ454 and BHDMJ454 against the revised counterparties: brokers, dealers, investment firms, mutual funds.",
+          "Confirm real-estate-secured loans and margin loans are excluded from 9.a and land on item 1 and item 9.b.(1).",
+          "Foot Memorandum items 10.a–10.e to item 9.a for filers at or above $10 billion in total assets (Schedule HC, item 12, BHCK2170)."
+        ]
+      },
+      {
+        id: "9b1",
+        rank: "02",
+        line: "9.b.(1)",
+        caption: "Loans for purchasing or carrying securities, including margin loans",
+        mdrm: "BHCK1545 consolidated · BHDM1545 domestic",
+        score: "0.91",
+        decision: null,
+        mark: "Caption",
+        why: "The line’s name changes, and the instruction now takes margin loans that are predominantly secured by securities, including loans to broker-dealers that meet that test.",
+        before: "Caption in the current form: loans for purchasing or carrying securities (secured and unsecured).",
+        after: "Caption becomes loans for purchasing or carrying securities, including margin loans. Include purpose and non-purpose securities-based margin loans, any borrower, when more than half the collateral is securities with readily determinable fair values. Item 9.b.(3), the combined line some reporters use (BHCKKX57), is renamed in parallel.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 9.b.(1)", d: "MDRM BHCK1545 / BHDM1545, from the FR Y-9C user-guide line map." },
+          { kind: "public", k: "What moves onto this line", t: "Margin loans that used to be argued into 9.a", d: "A loan to a broker-dealer that is predominantly secured by marketable securities is a 9.b.(1) loan, not a 9.a loan." },
+          { kind: "public", k: "What stays off this line", t: "Item 2 keeps depository-institution loans", d: "The Federal Register discussion says loans to banks in foreign countries and loans to depository institutions stay on item 2. The edit removed conflicting exclusions from the 9.b.(1) instructions." },
+          { kind: "gap", k: "Institution source", t: "Collateral test is not a public data field", d: "“More than half the collateral is securities” has to be applied in the filer’s loan records. No source file has been supplied." }
+        ],
+        tasks: [
+          "Update the item 9.b.(1) caption and the combined item 9.b.(3) caption (BHCKKX57) on the report assembly.",
+          "Split broker-dealer and similar loans: margin loans predominantly secured by securities go to BHCK1545; other NDFI loans stay in BHCKJ454.",
+          "Add a test that item 2 (loans to depository institutions) did not lose balances to 9.b.(1)."
+        ]
+      },
+      {
+        id: "m10",
+        rank: "03",
+        line: "M.10",
+        caption: "Loans to nondepository financial institutions — new memorandum",
+        mdrm: "Not in the current line catalog",
+        score: "0.88",
+        decision: null,
+        mark: "Added",
+        why: "Five new subitems break out item 9.a. The sum must equal 9.a, and only holding companies at or above $10 billion in total assets report them.",
+        before: "Memorandum item 10 is unused on the current form (“not applicable”).",
+        after: "10.a mortgage credit intermediaries. 10.b business credit intermediaries. 10.c private equity funds. 10.d consumer credit intermediaries. 10.e other loans to nondepository financial institutions. Defined as in item 9.a. Sum equals 9.a.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, Memorandum items 10.a–10.e", d: "New as of the March 31, 2026 report date. Best-efforts reporting of the new definitions was allowed from December 31, 2025." },
+          { kind: "gap", k: "MDRM", t: "Series codes are not in the catalog loaded for this schedule", d: "The notice names the lines. It does not, in the passages used here, print the new eight-character MDRM numbers. The review should not invent them." },
+          { kind: "public", k: "Who files", t: "Total assets of $10 billion or more", d: "Threshold series is Schedule HC, item 12, BHCK2170. A holding company under the threshold still files item 9.a and skips Memorandum item 10." },
+          { kind: "public", k: "Footing rule", t: "10.a + 10.b + 10.c + 10.d + 10.e = item 9.a", d: "This is an edit the implementation has to satisfy, not a narrative summary." },
+          { kind: "illus", k: "Illustrative graph shape", t: "Five memo nodes, one sum edge back to BHCKJ454", d: "Drawn to show the lineage the project will store. Not copied from an institution, and not a substitute for the missing MDRM codes." }
+        ],
+        tasks: [
+          "Add Memorandum items 10.a–10.e to the report only after the MDRM numbers are taken from the final instruction book.",
+          "Gate the five items on BHCK2170 ≥ $10 billion. Do not suppress item 9.a when the gate fails.",
+          "Write the edit: sum of 10.a–10.e equals BHCKJ454, for filers who report Memorandum item 10."
+        ]
+      },
+      {
+        id: "m2",
+        rank: "04",
+        line: "M.2",
+        caption: "CRE, construction, and land development not secured by real estate",
+        mdrm: "Resolve from the MDRM extract",
+        score: "0.74",
+        decision: null,
+        mark: "",
+        why: "The memorandum is revised to also include qualifying amounts already reported in items 9.a and 9.b. The loan categories themselves are not redefined here.",
+        before: "Memorandum item 2 draws from Schedule HC-C items 4 and 9.",
+        after: "The instructions are revised to also include amounts reported in item 9.a and item 9.b, as applicable.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, Memorandum item 2", d: "A memorandum of loans already reported in the body of the schedule. It is not an extra loan balance on top of item 12." },
+          { kind: "public", k: "What changed", t: "The cross-reference widens to 9.a and 9.b", d: "If NDFI loans finance commercial real estate, construction, or land development and are not secured by real estate, they now have to be considered for this memo." },
+          { kind: "gap", k: "MDRM", t: "Not resolved in this preview", d: "Pull the series from the Federal Reserve MDRM dictionary before anyone builds a feed." }
+        ],
+        tasks: [
+          "Check whether any balance moving into 9.a or 9.b is an unsecured CRE, construction, or land-development loan that Memorandum item 2 must pick up.",
+          "Leave item 4’s own mapping alone unless that check finds a balance that was mis-slotted."
+        ]
+      },
+      {
+        id: "item1",
+        rank: "05",
+        line: "1",
+        caption: "Loans secured by real estate",
+        mdrm: "BHCK1410 consolidated total",
+        score: "0.63",
+        decision: null,
+        mark: "Boundary",
+        why: "Named only as the line that keeps loans 9.a is not allowed to include. Item 1’s own instructions are not rewritten.",
+        before: "Item 1 collects loans secured by real estate. The NDFI notice does not replace those instructions.",
+        after: "The revised item 9.a instructions point here: a loan that meets the definition of a loan secured by real estate is reported in item 1, even if the borrower is a nondepository financial institution.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 1", d: "Consolidated total BHCK1410. The detail lines under item 1 are unchanged by this notice." },
+          { kind: "public", k: "Role in this change", t: "Exclusion target for item 9.a", d: "Scope is a boundary check: confirm the mapping sends real-estate-secured NDFI loans to item 1. Do not open every item 1 subline." },
+          { kind: "gap", k: "Institution source", t: "Collateral type is not in the public catalog", d: "The test “secured by real estate” has to be applied in loan records that have not been supplied." }
+        ],
+        tasks: [
+          "Add a negative test: a real-estate-secured loan to an NDFI does not increment BHCKJ454.",
+          "Do not treat the item 1 sublines (construction, home equity, farmland, and the rest) as in scope. The notice does not name them."
+        ]
+      },
+      {
+        id: "item2",
+        rank: "06",
+        line: "2",
+        caption: "Loans to depository institutions and acceptances of other banks",
+        mdrm: "BHDM1288 domestic · consolidated series to confirm",
+        score: "0.57",
+        decision: null,
+        mark: "Boundary",
+        why: "The Federal Register discussion exists to keep these loans off item 9.b.(1). The line is a fence, not a line whose definition was replaced.",
+        before: "Item 2 collects loans to depository institutions and acceptances of other banks.",
+        after: "Responding to a comment on conflicting exclusions, the Board said item 9.b.(1) should reflect balances that are already on item 2 where the borrower is a depository institution or a bank in a foreign country. Those exclusions were removed from the 9.b.(1) wording so the two instructions would not fight.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 2", d: "Domestic offices are reported in BHDM1288. Confirm the consolidated series in the MDRM extract before building." },
+          { kind: "public", k: "Role in this change", t: "Stays the home for depository-institution loans", d: "A broker-dealer that is not a depository institution does not belong here. A bank does not move to 9.b.(1) just because the loan finances securities." }
+        ],
+        tasks: [
+          "Regression test: depository-institution loans, including loans to banks in foreign countries, still report on item 2 after the 9.b.(1) caption change."
+        ]
+      },
+      {
+        id: "total",
+        rank: "07",
+        line: "12",
+        caption: "Total loans and leases",
+        mdrm: "BHCK2122 consolidated · BHDM2122 domestic",
+        score: "0.41",
+        decision: null,
+        mark: "Tie-out",
+        why: "A reclass among 9.a, 9.b.(1), and item 1 can leave the total unchanged. The total is in the workpapers because the new memo must foot, not because the total’s definition changed.",
+        before: "Item 12 is the sum of the body of Schedule HC-C, less unearned income.",
+        after: "The notice does not redefine item 12. Memorandum item 10 is a breakdown of 9.a, so it is not added on top of item 12.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 12", d: "BHCK2122. Use it as a tie-out, not as a line to remap." },
+          { kind: "public", k: "What would be a real break", t: "Item 12 moves and no body line explains it", d: "If the only intended effect is reclassification, item 12 for the same portfolio should hold still while 9.a, 9.b.(1), and item 1 trade balances." }
+        ],
+        tasks: [
+          "Tie item 12 to the sum of the body lines after the reclass. Confirm Memorandum item 10 is not added into item 12 a second time."
+        ]
+      },
+      {
+        id: "9b2",
+        rank: "08",
+        line: "9.b.(2)",
+        caption: "All other loans (exclude consumer loans)",
+        mdrm: "BHCKJ451 · BHDMJ451",
+        score: "0.36",
+        decision: null,
+        mark: "",
+        why: "Residual of item 9.b. The notice renames the combined line 9.b.(3) and does not give 9.b.(2) a new definition. Worth a look only for balances that no longer fit 9.a or 9.b.(1).",
+        before: "Item 9.b.(2) is all other loans, excluding consumer loans.",
+        after: "No new definition in the notice. Balances that leave 9.a or 9.b.(1) and are not item 1, item 2, or consumer loans would fall here, which is a mapping question rather than an instruction rewrite.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 9.b.(2)", d: "BHCKJ451. Sibling of 9.b.(1), not a line the notice rewrites." },
+          { kind: "public", k: "Combined reporters", t: "Item 9.b.(3), BHCKKX57", d: "Reporters who use the single combined line need the caption change. They do not file 9.b.(1) and 9.b.(2) separately." }
+        ],
+        tasks: [
+          "For reporters on the combined line, change the 9.b.(3) caption (BHCKKX57) and do not also file 9.b.(1) and 9.b.(2)."
+        ]
+      },
+      {
+        id: "item4",
+        rank: "09",
+        line: "4",
+        caption: "Commercial and industrial loans",
+        mdrm: "BHCK1763 U.S. addressees · BHCK1764 non-U.S.",
+        score: "0.18",
+        decision: "out",
+        mark: "",
+        why: "A keyword search on “loans” returns this line. No sentence in the notice revises item 4. Memorandum item 2 mentions item 4 only as a place it already reads from.",
+        before: "Item 4 collects commercial and industrial loans. To U.S. addressees: BHCK1763. To non-U.S. addressees: BHCK1764.",
+        after: "The NDFI notice does not amend the item 4 instructions. Loans to nondepository financial institutions are not reclassified into item 4 by this revision.",
+        trace: [
+          { kind: "public", k: "Reporting line", t: "Schedule HC-C, item 4", d: "Left on the list so the miss is visible. Keyword overlap is not evidence." },
+          { kind: "public", k: "Why it showed up at all", t: "Shared vocabulary with every loan line", d: "The comparison in the project is against keyword matching and embedding similarity. This line is the kind of false hit those baselines have to be measured on." }
+        ],
+        tasks: []
+      }
+    ],
+    answers: [
+      {
+        q: "does memorandum item 10 apply to every holding company",
+        keys: ["memorandum", "memo 10", "10 billion", "every", "who files", "threshold"],
+        text: "No. Memorandum items 10.a through 10.e are collected from holding companies with $10 billion or more in total assets. Item 9.a is still reported below that threshold. Where the memo is collected, the five subitems sum to item 9.a.",
+        from: "Supporting statement, Schedule HC-C, Memorandum item 10 · threshold measured with Schedule HC item 12, BHCK2170"
+      },
+      {
+        q: "should a margin loan to a broker-dealer stay in 9.a",
+        keys: ["margin", "broker", "9.a", "9.b"],
+        text: "No, not if it meets the margin-loan test. Loans for purchasing or carrying securities, including margin loans predominantly secured by securities, report in item 9.b.(1). Item 9.a now says to exclude them. A loan to a broker-dealer that does not meet that test, and is not secured by real estate, stays in item 9.a.",
+        from: "Supporting statement, item 9.a exclusions and item 9.b.(1) · MDRM BHCKJ454 versus BHCK1545"
+      },
+      {
+        q: "does this change revise commercial and industrial loans",
+        keys: ["commercial", "item 4", "c&i", "industrial"],
+        text: "The notice does not revise item 4. Nothing in the loaded passages supports putting commercial and industrial loans in scope. A keyword match on “loans” would still surface BHCK1763. That is a miss the review is supposed to catch, not a line to implement.",
+        from: "Supporting statement does not amend Schedule HC-C item 4 · line left on the ranked list as a low-score contrast"
+      }
+    ]
+  },
+  {
+    id: "edit6896",
+    tabKicker: "March 31, 2025 transmittal",
+    tabTitle: "HC-R quality edit 6896",
+    fileNo: "Y9C-2025-0331-E6896",
+    schedule: "Schedule HC-R · Regulatory capital",
+    deadline: "Edit effective March 31, 2025",
+    window: "Quality edit · no instruction rewrite in this letter",
+    question: "The transmittal names one edit and one target. Is there enough in the letter to open any other schedule?",
+    redline: [
+      {
+        src: "Edit 6896",
+        html: `<h2>One row in the attachment, and it is an edit — not a new instruction</h2>
+          <p>The March 31, 2025 letter’s attachment lists edit 6896 as <ins>revised</ins>, schedule <ins>HC-R</ins>, edit type <ins>quality</ins>, target item <ins>HC-R (Part II) item 1.c</ins>, MDRM <ins>BHCKD958</ins>, effective start <ins>2025-03-31</ins>. The letter does not include the edit’s formula. The same letter tells filers that the proposed NDFI revisions to Schedule HC-C were not final yet, and to keep reporting HC-C under the instructions then in effect.</p>`
+      }
+    ],
+    cite: `From the March 31, 2025 holding-company transmittal, attachment of edit changes. The edit logic itself is not in that letter.`,
+    lines: [
+      {
+        id: "hcr",
+        rank: "01",
+        line: "II.1.c",
+        caption: "HC-R, Part II, item 1.c",
+        mdrm: "BHCKD958",
+        score: "0.86",
+        decision: null,
+        mark: "Named",
+        why: "This is the only target the attachment names. The letter does not quote the edit. Scope stops at opening that item and obtaining the edit text.",
+        before: "Prior quality edit 6896, formula not included in the transmittal used here.",
+        after: "Revised effective March 31, 2025. Target remains HC-R (Part II) item 1.c, MDRM BHCKD958. The formula is not in the letter, so there is nothing further to implement from this document alone.",
+        trace: [
+          { kind: "public", k: "What the letter supports", t: "A revised quality edit on one capital line", d: "Schedule, edit number, edit type, target item, MDRM, and effective date are all in the attachment." },
+          { kind: "gap", k: "What it does not support", t: "The edit formula, and any loan-schedule change", d: "HC-C is mentioned in the same letter only to say the NDFI proposal was not final. That sentence is a reason to leave HC-C alone, not a reason to open it." },
+          { kind: "gap", k: "Line caption", t: "Not resolved beyond the item number", d: "Look up BHCKD958 in the MDRM dictionary before describing the capital component in the workpapers." }
+        ],
+        tasks: [
+          "Pull the revised text of quality edit 6896. Do not write an implementation step from the transmittal alone.",
+          "Resolve the caption for BHCKD958 from the MDRM dictionary.",
+          "Leave Schedule HC-C out of this file. The letter says those revisions were not in effect."
+        ]
+      }
+    ],
+    answers: [
+      {
+        q: "should schedule hc-c be opened from this letter",
+        keys: ["hc-c", "ndfi", "loan", "schedule"],
+        text: "No. In this March 31, 2025 letter the Board says the proposed HC-C revisions for loans to nondepository financial institutions were not final, and filers should keep the current instructions. The only edit row in scope for this file is HC-R quality edit 6896 on BHCKD958.",
+        from: "March 31, 2025 transmittal, NDFI paragraph and edit attachment"
+      },
+      {
+        q: "what does edit 6896 check",
+        keys: ["formula", "check", "6896", "what does"],
+        text: "The letter does not say. It names a revised quality edit, the schedule, the target item, and the MDRM number. The formula is not in the passages loaded for this file, so there is no basis to describe the check.",
+        from: "Edit attachment columns only · formula absent"
+      }
+    ]
+  }
+];
+
+let currentId = "ndfi";
+let selectedId = "9a";
+
+const $ = (id) => document.getElementById(id);
+const current = () => changes.find((c) => c.id === currentId);
+
+function stampClass(decision) {
+  if (decision === "in") return "in";
+  if (decision === "boundary") return "boundary";
+  if (decision === "out") return "out";
+  return "";
+}
+function stampLabel(decision) {
+  if (decision === "in") return "In scope";
+  if (decision === "boundary") return "Boundary";
+  if (decision === "out") return "Set aside";
+  return "Needs a decision";
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = changes.map((c) => {
+    const open = c.lines.filter((l) => !l.decision).length;
+    return `<button class="tab${c.id === currentId ? " active" : ""}" role="tab" aria-selected="${c.id === currentId}" data-id="${c.id}">
+      <small>${c.tabKicker}${open ? " · " + open + " open" : " · decided"}</small>
+      <b>${c.tabTitle}</b>
+    </button>`;
+  }).join("");
+  $("tabs").querySelectorAll(".tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentId = btn.dataset.id;
+      selectedId = current().lines[0].id;
+      render();
+    });
+  });
+}
+
+function renderHead() {
+  const c = current();
+  $("filemeta").innerHTML = `<strong>${c.fileNo}</strong><br>${c.schedule}<br><span class="deadline">${c.deadline}</span><br>${c.window}`;
+  $("question").textContent = c.question;
+  $("redline").innerHTML = c.redline.map((block) => `
+    <div class="src">${block.src}</div>
+    <div>${block.html}<p class="cite">${c.cite}</p></div>
+  `).join("");
+  const open = c.lines.filter((l) => !l.decision).length;
+  $("progress").textContent = open === 0 ? "Every listed line has a decision" : `${open} still open`;
+}
+
+function renderRows() {
+  const c = current();
+  $("rows").innerHTML = c.lines.map((line) => `
+    <button class="row${line.id === selectedId ? " open" : ""}" data-id="${line.id}">
+      <div class="rank">${line.rank}</div>
+      <div class="lineno">${line.line}${line.mark ? `<span class="mark">${line.mark}</span>` : ""}</div>
+      <div>
+        <div class="caption">${line.caption}</div>
+        <div class="mdrm">${line.mdrm}</div>
+        <p class="why">${line.why}</p>
+        <div class="rowmeta">
+          <span class="stamp ${stampClass(line.decision)}">${stampLabel(line.decision)}</span>
+          <span class="score">sample score ${line.score}</span>
+        </div>
+      </div>
+    </button>
+  `).join("");
+  $("rows").querySelectorAll(".row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedId = btn.dataset.id;
+      renderRows();
+      renderDossier();
+    });
+  });
+}
+
+function renderDossier() {
+  const line = current().lines.find((l) => l.id === selectedId);
+  const trace = line.trace.map((step) => `
+    <li class="${step.kind === "gap" ? "gap" : step.kind === "illus" ? "illus" : ""}">
+      <div class="k">${step.k}${step.kind === "illus" ? " · illustrative" : step.kind === "gap" ? " · not in the sources" : ""}</div>
+      <div class="t">${step.t}</div>
+      <div class="d">${step.d}</div>
+    </li>
+  `).join("");
+  const tasks = line.tasks.length
+    ? `<ul class="tasks">${line.tasks.map((t) => `<li>${t}</li>`).join("")}</ul>`
+    : `<p class="empty" style="padding:0 16px">No implementation work follows from the passages for this line.</p>`;
+  const prompts = current().answers.map((a, i) => `<button type="button" data-q="${i}">${a.text.slice(0, 72).replace(/\. .*/, "")}…</button>`).join("");
+
+  $("dossier").innerHTML = `
+    <div class="col-head">
+      <h3>${line.line} · ${stampLabel(line.decision)}</h3>
+      <span>${line.mdrm}</span>
+    </div>
+    <div class="block">
+      <h4>Passage the ranking used</h4>
+      <p class="passage"><span class="lbl">Before</span>${line.before}</p>
+      <p class="passage"><span class="lbl">In the notice</span>${line.after}</p>
+    </div>
+    <div class="decisions">
+      <button type="button" data-v="in" aria-pressed="${line.decision === "in"}">In scope</button>
+      <button type="button" data-v="boundary" aria-pressed="${line.decision === "boundary"}">Boundary only</button>
+      <button type="button" data-v="out" aria-pressed="${line.decision === "out"}">Set aside</button>
+    </div>
+    <div class="block"><h4>Trace</h4></div>
+    <ol class="trace">${trace}</ol>
+    <div class="block"><h4>If you keep this line</h4></div>
+    ${tasks}
+    <div class="ask">
+      <h4>Ask from the passages on this file</h4>
+      <p class="hint">Answers stay inside the loaded notice. If the passage is not there, the reply says so.</p>
+      <div class="prompts">
+        ${current().answers.map((a) => `<button type="button" data-q="${a.q}">${labelFor(a)}</button>`).join("")}
+      </div>
+      <form class="askrow" id="askform">
+        <input id="askinput" type="text" placeholder="Ask about this change" aria-label="Ask about this change">
+        <button type="submit">Answer</button>
+      </form>
+      <div class="answer" id="answer" hidden></div>
+    </div>
+  `;
+
+  $("dossier").querySelectorAll(".decisions button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      line.decision = btn.dataset.v;
+      render();
+    });
+  });
+  $("dossier").querySelectorAll(".prompts button").forEach((btn) => {
+    btn.addEventListener("click", () => answerQuestion(btn.dataset.q));
+  });
+  $("askform").addEventListener("submit", (event) => {
+    event.preventDefault();
+    answerQuestion($("askinput").value);
+  });
+}
+
+function labelFor(answer) {
+  if (answer.keys.includes("memorandum")) return "Does Memorandum item 10 apply to every holding company?";
+  if (answer.keys.includes("margin")) return "Should a margin loan to a broker-dealer stay in 9.a?";
+  if (answer.keys.includes("commercial")) return "Does this change revise commercial and industrial loans?";
+  if (answer.keys.includes("hc-c")) return "Should Schedule HC-C be opened from this letter?";
+  return "What does edit 6896 check?";
+}
+
+function answerQuestion(raw) {
+  const q = raw.toLowerCase();
+  const hit = current().answers.find((a) => a.keys.some((k) => q.includes(k)));
+  const box = $("answer");
+  box.hidden = false;
+  if (!hit) {
+    box.innerHTML = `Nothing in the passages loaded for this file answers that. The review stops there rather than filling the gap.<span class="from">No supporting passage</span>`;
+    return;
+  }
+  box.innerHTML = `${hit.text}<span class="from">${hit.from}</span>`;
+}
+
+function listLines(decision) {
+  const lines = current().lines.filter((l) => l.decision === decision);
+  const host = $("rec-" + decision);
+  if (!lines.length) {
+    host.innerHTML = `<p class="empty">${decision === "out" ? "Nothing set aside yet." : "Nothing marked."}</p>`;
+    return;
+  }
+  host.innerHTML = `<ul>${lines.map((l) => `<li><strong>${l.line}</strong> ${l.caption}<br><span style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)">${l.mdrm}</span></li>`).join("")}</ul>`;
+}
+
+function renderRecord() {
+  const c = current();
+  const open = c.lines.filter((l) => !l.decision).length;
+  $("record-title").textContent = open === 0 ? "Review record, ready to keep" : "Review record";
+  $("record-sub").textContent = open === 0
+    ? "Every line on this file has an analyst decision. The task list below is only the lines you kept."
+    : `${open} line${open === 1 ? "" : "s"} still need a decision. Tasks appear for lines you mark in scope or boundary. Set-aside lines stay on the record so the scope is traceable.`;
+  listLines("in");
+  listLines("boundary");
+  listLines("out");
+  const tasks = [];
+  c.lines.filter((l) => l.decision === "in" || l.decision === "boundary").forEach((l) => {
+    l.tasks.forEach((t) => tasks.push({ line: l.line, t }));
+  });
+  $("rec-tasks").innerHTML = tasks.length
+    ? `<ul>${tasks.map((item) => `<li><strong>${item.line}.</strong> ${item.t}</li>`).join("")}</ul>`
+    : `<p class="empty">Mark a line in scope or boundary and its work shows up here. A set-aside line does not generate a task.</p>`;
+}
+
+function render() {
+  renderTabs();
+  renderHead();
+  renderRows();
+  renderDossier();
+  renderRecord();
+}
+
+render();
+</script>
+</body>
+</html>

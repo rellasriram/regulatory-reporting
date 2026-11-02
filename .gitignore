@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+data/processed/decisions.json
+data/processed/*.pt
+data/processed/finetuned/
+
+data/documents/
+
+# Generated evidence, model caches and local run history
+preview/MDRM/MDRM_CSV.csv
+data/workspace/runs/
+data/workspace/latest.json
+data/workspace/dictionary/
+*.egg-info/
+.pytest_cache/
+node_modules/
+tmp/
+.codex-finalizer/
+output/class-presentation/
+data/processed/review-vectors-*.npz
+# Keep only current walkthrough screenshots in the repository.
+output/screenshots/*
+!output/screenshots/affected-account-investigation.png
+!output/screenshots/financial-reconciliation-bridge.png
+!output/screenshots/bhdm1766-connected-flow.png

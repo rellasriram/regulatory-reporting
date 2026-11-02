@@ -1,0 +1,99 @@
+{
+  "ndfi-2026": {
+    "tab_kicker": "Required · March 31, 2026",
+    "tab_title": "HC-C instructions · NDFI loans",
+    "file_no": "Y9C-2026-0331",
+    "schedule": "Schedule HC-C · Loans and lease financing receivables",
+    "deadline": "Report date March 31, 2026",
+    "window": "Best efforts opened Dec 31, 2025",
+    "status": "in_effect",
+    "status_note": "",
+    "question": "Which loan lines does the NDFI revision put in scope, and what has to be implemented and tested before the March 31, 2026 report?",
+    "cite": "Paraphrased from the FR Y-9 supporting statement adopted with 90 FR 56756 (December 8, 2025). This is the working text of the file, not a facsimile of the instruction-book page.",
+    "passages": [
+      {
+        "id": "p-9a",
+        "label": "Item 9.a",
+        "names": ["HC-C:9.a", "HC-C:1", "HC-C:9.b.(1)"],
+        "text": "The instructions for Schedule HC-C item 9.a, loans to nondepository financial institutions, are revised. Amounts reported in item 9.a include loans to securities brokers and dealers and loans to investment firms and mutual funds. They exclude loans that meet the definition of a loan secured by real estate, which are reported in Schedule HC-C item 1. They also exclude loans for purchasing or carrying securities, including margin loans, which are reported in Schedule HC-C item 9.b.(1).",
+        "html": "<h2>Loans to nondepository financial institutions</h2><p>The instructions for item 9.a are revised to say which loans belong on this line. Amounts reported here <ins>include loans to securities brokers and dealers, and loans to investment firms and mutual funds</ins>. They <ins>exclude loans secured by real estate</ins> (those stay on item 1) and <ins>exclude loans for purchasing or carrying securities, including margin loans</ins> (those go to item 9.b.(1)).</p>"
+      },
+      {
+        "id": "p-9b1",
+        "label": "Item 9.b.(1)",
+        "names": ["HC-C:9.b.(1)", "HC-C:9.b.(3)", "HC-C:2"],
+        "text": "On Schedule HC-C item 9.b.(1), loans for purchasing or carrying securities, the caption is revised to loans for purchasing or carrying securities, including margin loans. The line includes purpose and non-purpose securities-based margin loans, regardless of borrower type, when the loan is predominantly secured, more than half the collateral, by securities with readily determinable fair values. Loans to depository institutions and loans to banks in foreign countries stay on item 2. The Board removed two exclusions from the item 9.b.(1) instructions that had suggested otherwise. The description of combined item 9.b.(3) is revised in the same way, to loans for purchasing or carrying securities, including margin loans, and all other loans.",
+        "html": "<h2>Loans for purchasing or carrying securities</h2><p>The caption changes from <del>loans for purchasing or carrying securities (secured and unsecured)</del> to <ins>loans for purchasing or carrying securities, including margin loans</ins>. The line includes purpose and non-purpose securities-based margin loans, regardless of borrower type, when more than half the collateral is securities with readily determinable fair values. Loans to depository institutions, and to banks in foreign countries, remain on item 2. Item 9.b.(3), the combined line, is renamed in parallel.</p>"
+      },
+      {
+        "id": "p-m10",
+        "label": "Memorandum item 10",
+        "names": ["HC-C:M.10.a", "HC-C:M.10.b", "HC-C:M.10.c", "HC-C:M.10.d", "HC-C:M.10.e", "HC-C:9.a", "HC:12"],
+        "text": "Memorandum item 10, previously not applicable, is renamed loans to nondepository financial institutions. It has five subitems, as defined for item 9.a: 10.a loans to mortgage credit intermediaries, 10.b loans to business credit intermediaries, 10.c loans to private equity funds, 10.d loans to consumer credit intermediaries, and 10.e other loans to nondepository financial institutions. The sum of 10.a through 10.e equals item 9.a. These memorandum items are collected only from holding companies with 10 billion dollars or more in total assets. Total assets are Schedule HC item 12.",
+        "html": "<h2>New breakout of item 9.a</h2><p>Memorandum item 10, currently unused, is renamed <ins>Loans to nondepository financial institutions</ins>, with 10.a mortgage credit intermediaries, 10.b business credit intermediaries, 10.c private equity funds, 10.d consumer credit intermediaries, and 10.e other. The five subitems sum to item 9.a. They are collected only from holding companies with <ins>$10 billion or more in total assets</ins> (Schedule HC, item 12).</p>"
+      },
+      {
+        "id": "p-m2",
+        "label": "Memorandum item 2",
+        "names": ["HC-C:M.2", "HC-C:9.a", "HC-C:9.b.(1)", "HC-C:9.b.(2)", "HC-C:4"],
+        "text": "Memorandum item 2, loans to finance commercial real estate, construction, and land development activities not secured by real estate, currently draws on amounts included in Schedule HC-C items 4 and 9. The instructions are revised to also include amounts reported in item 9.a, loans to nondepository financial institutions, and item 9.b, other loans, where those amounts qualify. The notice does not rewrite the instructions for item 4, commercial and industrial loans.",
+        "html": "<h2>A cross-reference, not a new loan category</h2><p>Memorandum item 2 (commercial real estate, construction, and land development not secured by real estate) already reads amounts in items 4 and 9. The instructions are revised to <ins>also include amounts reported in item 9.a and item 9.b</ins>, where they qualify. Item 4 is named because the memorandum already uses it. This passage does not rewrite the commercial and industrial loan instructions.</p>"
+      }
+    ],
+    "prompts": [
+      {"label": "Does Memorandum item 10 apply to every holding company?", "q": "Does Memorandum item 10 apply to every holding company?"},
+      {"label": "Should a margin loan to a broker-dealer stay in item 9.a?", "q": "Should a margin loan to a broker-dealer stay in item 9.a?"},
+      {"label": "Does this notice rewrite commercial and industrial loans?", "q": "Does this notice rewrite commercial and industrial loans on item 4?"}
+    ]
+  },
+  "not-final-2025": {
+    "tab_kicker": "March 31, 2025 transmittal",
+    "tab_title": "NDFI proposal · not final",
+    "file_no": "Y9C-2025-0331-NDFI",
+    "schedule": "Schedule HC-C · mentioned, not amended",
+    "deadline": "Letter date March 31, 2025",
+    "window": "Proposal closed for comment · not adopted in this letter",
+    "status": "not_in_effect",
+    "status_note": "This letter tells filers to keep the current HC-C instructions. A high score here means the words overlap a loan line. It is not an instruction to implement the later revision.",
+    "question": "The letter talks about new HC-C items for nondepository financial institutions. Is there anything to implement from this letter?",
+    "cite": "From the March 31, 2025 holding-company transmittal, paragraph on non-depository financial institutions. The same mailing's edit attachment is the next file.",
+    "passages": [
+      {
+        "id": "p-not-final",
+        "label": "NDFI proposal, not final",
+        "names": [],
+        "text": "On October 2, 2024, the Board issued an initial Federal Register notice to implement changes to FR Y-9C reporting forms and instructions. Specifically, the proposal would collect new data items on Schedule HC-C for loans to nondepository financial institutions. The comment period ended on December 2, 2024, and the Board has not finalized the proposed revisions. Accordingly, all FR Y-9C filers should report in accordance with the current instructions until any revisions are effective.",
+        "html": "<h2>The proposal is named, and it is not in effect</h2><p>On October 2, 2024, the Board proposed new Schedule HC-C data items for loans to nondepository financial institutions. The comment period ended December 2, 2024. <ins>The Board has not finalized the proposed revisions.</ins> Filers report under the <ins>current instructions</ins> until a revision is effective. This file is the March 31, 2025 letter. The adopted text is a later file, effective March 31, 2026.</p>"
+      }
+    ],
+    "prompts": [
+      {"label": "Are the new HC-C items in effect in this letter?", "q": "Are the proposed Schedule HC-C items for nondepository financial institutions in effect?"},
+      {"label": "What should filers report until a revision is effective?", "q": "What should filers report until any revisions are effective?"}
+    ]
+  },
+  "edit-6896": {
+    "tab_kicker": "March 31, 2025 transmittal",
+    "tab_title": "HC-R quality edit 6896",
+    "file_no": "Y9C-2025-0331-E6896",
+    "schedule": "Schedule HC-R · Regulatory capital",
+    "deadline": "Edit effective March 31, 2025",
+    "window": "Quality edit · formula not in the letter",
+    "status": "in_effect",
+    "status_note": "The attachment names one MDRM code and does not include the edit formula. Naming the code is enough to open the line. It is not enough to write the test.",
+    "question": "The attachment names one edit and one target. What can actually be implemented from this letter?",
+    "cite": "From the March 31, 2025 holding-company transmittal, attachment of edit changes. Series name for BHCKD958 comes from the MDRM dictionary, not from the letter.",
+    "passages": [
+      {
+        "id": "p-6896",
+        "label": "Edit 6896",
+        "names": ["HC-R:D958"],
+        "text": "The March 31, 2025 edit attachment lists edit 6896 as revised. The schedule is HC-R. The edit type is quality. The edit number is 6896. The target item is HC-R Part II item 1.c. The MDRM number is BHCKD958. The effective start date is March 31, 2025. The letter does not include the edit formula.",
+        "html": "<h2>One row in the attachment, and it is an edit</h2><p>Edit 6896 is <ins>revised</ins>, schedule <ins>HC-R</ins>, edit type <ins>quality</ins>, target item <ins>HC-R (Part II) item 1.c</ins>, MDRM <ins>BHCKD958</ins>, effective start <ins>2025-03-31</ins>. The letter does not include the edit's formula. The MDRM dictionary names this series as cash and balances due from depository institutions in the 0 percent risk-weight category. That name is from the dictionary. It is not a sentence in the letter.</p>"
+      }
+    ],
+    "prompts": [
+      {"label": "What does edit 6896 check?", "q": "What does quality edit 6896 check?"},
+      {"label": "Should Schedule HC-C be opened from this edit row?", "q": "Should Schedule HC-C loans be opened from edit 6896?"}
+    ]
+  }
+}

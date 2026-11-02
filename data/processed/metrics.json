@@ -1,0 +1,328 @@
+{
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "what_was_trained": "Dictionary description paired with its own catalog line, against other lines on the review list. The NDFI notice, the March 2025 not-final letter, and edit 6896 were not training text.",
+  "definition_retrieval": {
+    "with_identifiers": {
+      "n_lines": 28,
+      "recall_at_1": 0.9643,
+      "mrr": 0.9762,
+      "protocol": "Leave one catalog line out. The query is that line's MDRM wording. The candidates are the review lines."
+    },
+    "without_identifiers": {
+      "n_lines": 28,
+      "recall_at_1": 0.9643,
+      "mrr": 0.9821,
+      "protocol": "Leave one catalog line out. The query is that line's MDRM wording. The candidates are the review lines."
+    }
+  },
+  "change_case_study": {
+    "ndfi-2026": {
+      "frozen_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 5,
+        "irrelevant_in_top_5": 0,
+        "precision_at_5": 1.0,
+        "relevant_ranks": {
+          "HC-C:9.a": 1,
+          "HC-C:M.10.a": 2,
+          "HC-C:9.b.(1)": 3,
+          "HC-C:M.10.b": 4,
+          "HC-C:M.10.e": 5,
+          "HC-C:M.10.c": 6,
+          "HC-C:9.b.(3)": 7,
+          "HC-C:M.10.d": 8,
+          "HC-C:12": 9,
+          "HC-C:2": 12,
+          "HC-C:9.b.(2)": 13,
+          "HC:12": 19,
+          "HC-C:M.2": 21,
+          "HC-C:1": 22,
+          "HC-C:2.a": 23,
+          "HC-C:2.b": 28
+        },
+        "recall_at_10": 0.5625,
+        "mrr": 0.2009
+      },
+      "frozen_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 5,
+        "irrelevant_in_top_5": 0,
+        "precision_at_5": 1.0,
+        "relevant_ranks": {
+          "HC-C:9.a": 1,
+          "HC-C:M.10.e": 2,
+          "HC-C:M.10.b": 3,
+          "HC-C:M.10.c": 4,
+          "HC-C:M.10.d": 5,
+          "HC-C:M.10.a": 6,
+          "HC-C:9.b.(1)": 8,
+          "HC-C:2": 9,
+          "HC-C:9.b.(3)": 10,
+          "HC-C:12": 11,
+          "HC-C:9.b.(2)": 13,
+          "HC-C:1": 14,
+          "HC-C:M.2": 15,
+          "HC-C:2.a": 20,
+          "HC:12": 24,
+          "HC-C:2.b": 27
+        },
+        "recall_at_10": 0.5625,
+        "mrr": 0.2013
+      },
+      "cosine_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 5,
+        "irrelevant_in_top_5": 0,
+        "precision_at_5": 1.0,
+        "relevant_ranks": {
+          "HC-C:9.b.(1)": 1,
+          "HC-C:9.a": 2,
+          "HC-C:M.10.a": 3,
+          "HC-C:9.b.(3)": 4,
+          "HC-C:M.10.e": 5,
+          "HC-C:M.10.b": 6,
+          "HC-C:M.10.d": 8,
+          "HC-C:12": 9,
+          "HC-C:M.10.c": 10,
+          "HC-C:M.2": 11,
+          "HC-C:2": 12,
+          "HC-C:9.b.(2)": 15,
+          "HC-C:1": 19,
+          "HC-C:2.a": 21,
+          "HC-C:2.b": 24,
+          "HC:12": 27
+        },
+        "recall_at_10": 0.5625,
+        "mrr": 0.2004
+      },
+      "cosine_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 5,
+        "irrelevant_in_top_5": 0,
+        "precision_at_5": 1.0,
+        "relevant_ranks": {
+          "HC-C:9.a": 1,
+          "HC-C:9.b.(1)": 2,
+          "HC-C:M.10.e": 3,
+          "HC-C:M.2": 4,
+          "HC-C:M.10.b": 5,
+          "HC-C:M.10.d": 6,
+          "HC-C:9.b.(3)": 7,
+          "HC-C:M.10.c": 9,
+          "HC-C:M.10.a": 10,
+          "HC-C:2": 11,
+          "HC-C:12": 13,
+          "HC-C:9.b.(2)": 15,
+          "HC-C:1": 16,
+          "HC-C:2.a": 18,
+          "HC:12": 23,
+          "HC-C:2.b": 26
+        },
+        "recall_at_10": 0.5625,
+        "mrr": 0.2024
+      },
+      "keyword": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 4,
+        "irrelevant_in_top_5": 1,
+        "precision_at_5": 0.8,
+        "relevant_ranks": {
+          "HC-C:9.b.(1)": 1,
+          "HC-C:9.b.(3)": 2,
+          "HC-C:2": 4,
+          "HC-C:M.2": 5,
+          "HC-C:M.10.a": 6,
+          "HC-C:M.10.b": 7,
+          "HC-C:M.10.d": 8,
+          "HC-C:12": 9,
+          "HC-C:M.10.c": 10,
+          "HC:12": 11,
+          "HC-C:1": 13,
+          "HC-C:9.b.(2)": 14,
+          "HC-C:9.a": 16,
+          "HC-C:2.a": 17,
+          "HC-C:M.10.e": 19,
+          "HC-C:2.b": 22
+        },
+        "recall_at_10": 0.5625,
+        "mrr": 0.1909
+      },
+      "finetuned_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 16,
+        "relevant_in_top_5": 3,
+        "irrelevant_in_top_5": 2,
+        "precision_at_5": 0.6,
+        "relevant_ranks": {
+          "HC-C:12": 2,
+          "HC-C:1": 3,
+          "HC-C:2": 5,
+          "HC-C:2.b": 7,
+          "HC-C:M.2": 8,
+          "HC-C:9.b.(3)": 13,
+          "HC-C:9.a": 14,
+          "HC-C:2.a": 15,
+          "HC-C:9.b.(1)": 17,
+          "HC-C:M.10.b": 18,
+          "HC-C:M.10.a": 21,
+          "HC-C:M.10.c": 22,
+          "HC-C:M.10.d": 23,
+          "HC-C:9.b.(2)": 24,
+          "HC-C:M.10.e": 25,
+          "HC:12": 28
+        },
+        "recall_at_10": 0.3125,
+        "mrr": 0.1178
+      }
+    },
+    "not-final-2025": {
+      "frozen_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      },
+      "frozen_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      },
+      "cosine_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      },
+      "cosine_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      },
+      "keyword": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      },
+      "finetuned_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 0,
+        "relevant_in_top_5": 0,
+        "irrelevant_in_top_5": 5,
+        "precision_at_5": 0.0,
+        "relevant_ranks": {},
+        "recall_at_10": null,
+        "mrr": null,
+        "note": "No line is relevant. Every line in the top 5 is a false alarm."
+      }
+    },
+    "edit-6896": {
+      "frozen_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 2
+        },
+        "recall_at_10": 1.0,
+        "mrr": 0.5
+      },
+      "frozen_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 1
+        },
+        "recall_at_10": 1.0,
+        "mrr": 1.0
+      },
+      "cosine_with_ids": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 2
+        },
+        "recall_at_10": 1.0,
+        "mrr": 0.5
+      },
+      "cosine_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 1
+        },
+        "recall_at_10": 1.0,
+        "mrr": 1.0
+      },
+      "keyword": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 1
+        },
+        "recall_at_10": 1.0,
+        "mrr": 1.0
+      },
+      "finetuned_stripped": {
+        "n_candidates": 28,
+        "n_relevant": 1,
+        "relevant_in_top_5": 1,
+        "irrelevant_in_top_5": 4,
+        "precision_at_5": 0.2,
+        "relevant_ranks": {
+          "HC-R:D958": 3
+        },
+        "recall_at_10": 1.0,
+        "mrr": 0.3333
+      }
+    }
+  },
+  "finetune": "Last encoder layer plus the classification head, one epoch, identifiers removed. Notices were not in this training set.",
+  "relevance_rule": "In-scope and boundary labels count as lines an analyst should open. Out of scope is every other review line."
+}

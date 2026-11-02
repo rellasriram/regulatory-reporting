@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "y9c-review"
+version = "1.0.0"
+description = "FR Y-9C regulatory change review for DATA 785"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.2",
+  "transformers>=4.46",
+  "sentence-transformers>=3.0",
+  "neo4j>=5.26,<6",
+  "flask>=3.0",
+  "pymupdf>=1.26.7,<1.27",
+  "numpy>=1.26",
+  "pyarrow>=18,<24",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

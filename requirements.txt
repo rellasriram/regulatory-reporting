@@ -1,0 +1,10 @@
+torch>=2.2
+transformers>=4.46
+sentence-transformers>=3.0
+neo4j>=5.26,<6
+flask>=3.0
+numpy>=1.26
+
+pymupdf>=1.26.7,<1.27
+
+pyarrow>=18,<24

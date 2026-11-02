@@ -1,0 +1,112 @@
+{
+  "name": "FR Y-9C reporting workspace",
+  "revision": 5,
+  "sample_data": true,
+  "units": "USD thousands",
+  "primary_key": "loan_id",
+  "columns": [
+    {
+      "name": "loan_id",
+      "type": "text"
+    },
+    {
+      "name": "amount_usd_thousands",
+      "type": "number"
+    },
+    {
+      "name": "counterparty_type",
+      "type": "text"
+    },
+    {
+      "name": "booking_office_country",
+      "type": "text"
+    },
+    {
+      "name": "secured_real_estate",
+      "type": "boolean"
+    },
+    {
+      "name": "margin_loan",
+      "type": "boolean"
+    }
+  ],
+  "sources": [
+    {
+      "id": "loans",
+      "label": "Loan positions",
+      "table": "warehouse.loan_positions",
+      "format": "parquet",
+      "path": "sources/ef27967c37f62dae1e793d423c2306feb9dd50144d07a488274fa028067568f1.parquet",
+      "filename": "loans.parquet"
+    },
+    {
+      "id": "adjustments",
+      "label": "Manual adjustments",
+      "table": "staging.manual_adjustments",
+      "format": "csv",
+      "path": "sources/5ab5de77b53445eff17568ee97213ecc6df5ea48a89a5121e7901099a33d9e74.csv",
+      "filename": "adjustments.csv"
+    }
+  ],
+  "rules": {
+    "baseline": {
+      "sources": [
+        "loans"
+      ],
+      "categories": [
+        "other_ndfi"
+      ],
+      "category_column": "counterparty_type",
+      "filters": {
+        "secured_real_estate": false,
+        "margin_loan": false
+      }
+    },
+    "proposed": {
+      "sources": [
+        "loans",
+        "adjustments"
+      ],
+      "categories": [
+        "other_ndfi",
+        "private_equity",
+        "consumer_credit"
+      ],
+      "category_column": "counterparty_type",
+      "filters": {
+        "secured_real_estate": false,
+        "margin_loan": false
+      }
+    }
+  },
+  "mappings": [
+    {
+      "code": "BHCKJ454",
+      "schedule": "HC-C",
+      "item": "9.a",
+      "label": "NDFI loans \u00b7 consolidated",
+      "measure": "amount_usd_thousands",
+      "filters": {}
+    },
+    {
+      "code": "BHDMJ454",
+      "schedule": "HC-C",
+      "item": "9.a",
+      "label": "NDFI loans \u00b7 domestic",
+      "measure": "amount_usd_thousands",
+      "filters": {
+        "booking_office_country": "US"
+      }
+    },
+    {
+      "code": "BHCKPV09",
+      "schedule": "HC-C",
+      "item": "M.10.e",
+      "label": "Other NDFI loans \u00b7 consolidated",
+      "measure": "amount_usd_thousands",
+      "filters": {
+        "counterparty_type": "other_ndfi"
+      }
+    }
+  ]
+}

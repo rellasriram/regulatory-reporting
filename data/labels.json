@@ -1,0 +1,35 @@
+{
+  "ndfi-2026": {
+    "in": {
+      "HC-C:9.a": "The adopted instructions rewrite what is reported on item 9.a, including loans to brokers, dealers, investment firms, and mutual funds.",
+      "HC-C:9.b.(1)": "The caption and the instruction are revised, including which margin loans belong on this line.",
+      "HC-C:9.b.(3)": "The supporting statement revises the combined item 9.b.(3) caption in parallel with item 9.b.(1).",
+      "HC-C:M.2": "Memorandum item 2 is revised so qualifying amounts in items 9.a and 9.b are included.",
+      "HC-C:M.10.a": "New memorandum subitem for loans to mortgage credit intermediaries. Part of the sum to item 9.a.",
+      "HC-C:M.10.b": "New memorandum subitem for loans to business credit intermediaries.",
+      "HC-C:M.10.c": "New memorandum subitem for loans to private equity funds.",
+      "HC-C:M.10.d": "New memorandum subitem for loans to consumer credit intermediaries.",
+      "HC-C:M.10.e": "New memorandum subitem for other loans to nondepository financial institutions."
+    },
+    "boundary": {
+      "HC-C:1": "Named only as the line that keeps loans secured by real estate. Item 1's own instructions are not rewritten.",
+      "HC-C:2": "The Federal Register discussion keeps loans to depository institutions and banks in foreign countries on item 2.",
+      "HC-C:2.a": "U.S. depository institutions stay on item 2. The notice does not rewrite item 2.a.",
+      "HC-C:2.b": "Foreign banks are the other half of the item 2 fence discussed in the notice.",
+      "HC-C:9.b.(2)": "Residual of item 9.b. No new definition. An analyst checks it for balances that fit neither 9.a nor 9.b.(1).",
+      "HC-C:12": "Tie-out. A reclass among body lines can leave the total unchanged. The total's definition is not revised.",
+      "HC:12": "Schedule HC item 12, BHCK2170, is the $10 billion threshold for Memorandum item 10. Total assets itself is not redefined."
+    }
+  },
+  "not-final-2025": {
+    "in": {},
+    "boundary": {}
+  },
+  "edit-6896": {
+    "in": {
+      "HC-R:D958": "The attachment names this series as the only target of revised quality edit 6896. The formula is not in the letter."
+    },
+    "boundary": {}
+  },
+  "label_note": "Lines in the candidate set that are not listed here are labeled out of scope: the notice does not rewrite them and does not use them as an exclusion target, a footing total, or a filing threshold. Labels were written from 90 FR 56756, the FR Y-9 supporting statement, and the March 31, 2025 holding-company transmittal. They are evaluation labels. The review screen does not show them."
+}
