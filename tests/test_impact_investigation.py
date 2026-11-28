@@ -51,3 +51,16 @@ class ImpactInvestigationTests(unittest.TestCase):
             row=next(r for r in result['records'] if r['loan_id']=='LN-2002')
             self.assertEqual(row['margin_indicator'],1)
             self.assertEqual(row['margin_loan'],0)
+
+    def test_missing_classification_requires_review_before_calculation(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine, 'FOLDER', Path(temp)), patch.object(engine, 'requirement', side_effect=self.requirement):
+            _, path, _ = engine.initialize()
+            with path.open(newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            rows[2]['use_of_proceeds_code'] = ''
+            with path.open('w', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=engine.FIELDS)
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, 'requires use_of_proceeds_code'):
+                self.run_investigation()

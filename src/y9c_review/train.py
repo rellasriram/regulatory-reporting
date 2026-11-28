@@ -8,7 +8,9 @@ cannot be both the training set and the held-out change.
 
 from __future__ import annotations
 
+import argparse
 import json
+from pathlib import Path
 import math
 import random
 from collections import Counter
@@ -23,7 +25,7 @@ from y9c_review.labels import gold_for, is_relevant, load_labels
 from y9c_review.paths import METRICS_PATH, PROCESSED, SCORES_PATH
 from y9c_review.textutil import content_tokens, strip_identifiers
 
-MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+from y9c_review.document_model import MODEL_NAME, MODEL_REVISION
 SEED = 7
 
 
@@ -50,9 +52,9 @@ def _encoder():
 
     preferred = _device()
     try:
-        return SentenceTransformer(MODEL_NAME, device=preferred)
+        return SentenceTransformer(MODEL_NAME, revision=MODEL_REVISION, device=preferred)
     except Exception:
-        return SentenceTransformer(MODEL_NAME, device="cpu")
+        return SentenceTransformer(MODEL_NAME, revision=MODEL_REVISION, device="cpu")
 
 
 def _encode(model, texts: list[str]) -> np.ndarray:
@@ -190,8 +192,8 @@ def _finetune_scores(lines: list[dict], changes: dict) -> dict | None:
     except Exception as exc:
         return {"error": str(exc)}
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    encoder = AutoModel.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
+    encoder = AutoModel.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
     device = torch.device(_device() if _device() != "mps" else "cpu")
     # The last-layer update is small. CPU keeps the professor's run from depending on MPS.
     encoder.to(device)
@@ -263,6 +265,11 @@ def _finetune_scores(lines: list[dict], changes: dict) -> dict | None:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir', type=Path, default=PROCESSED)
+    args = parser.parse_args()
+    scores_path = args.output_dir / SCORES_PATH.name
+    metrics_path = args.output_dir / METRICS_PATH.name
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     catalog_lines = review_lines(load_catalog())
@@ -361,11 +368,11 @@ def main():
         "finetune": finetune_note,
         "relevance_rule": "In-scope and boundary labels count as lines an analyst should open. Out of scope is every other review line.",
     }
-    PROCESSED.mkdir(parents=True, exist_ok=True)
-    SCORES_PATH.write_text(json.dumps(score_blob), encoding="utf-8")
-    METRICS_PATH.write_text(json.dumps(_round(metrics), indent=2), encoding="utf-8")
-    print(f"Wrote {SCORES_PATH}")
-    print(f"Wrote {METRICS_PATH}")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    scores_path.write_text(json.dumps(score_blob), encoding="utf-8")
+    metrics_path.write_text(json.dumps(_round(metrics), indent=2), encoding="utf-8")
+    print(f"Wrote {scores_path}")
+    print(f"Wrote {metrics_path}")
     for change_id, methods in metrics_cases.items():
         frozen = methods["frozen_stripped"]
         keyword = methods["keyword"]

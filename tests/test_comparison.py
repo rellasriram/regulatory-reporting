@@ -51,3 +51,26 @@ class ComparisonAlignmentTests(unittest.TestCase):
         a='Include loans. Exclude leases.';b='Exclude loans. Include leases.';d=word_diff(a,b)
         self.assertTrue(d['wording_changed']);self.assertTrue(d['possible_reorder'])
         self.assertEqual(alignment({'text':a,'item':'1'},{'text':b,'item':'1'},d)[0],'check_alignment')
+
+    def test_long_comparison_preserves_edit_offsets(self):
+        prefix = ' '.join(['opening'] * 5000)
+        suffix = ' '.join(['closing'] * 5000)
+        result = word_diff(f'{prefix} old {suffix}', f'{prefix} new {suffix}')
+        self.assertEqual(result['changed_a'], [5000])
+        self.assertEqual(result['changed_b'], [5000])
+        self.assertEqual(result['added_words'], 1)
+        self.assertEqual(result['removed_words'], 1)
+
+    def test_instruction_comparison_excludes_the_published_validation_appendix(self):
+        from y9c_review.comparison import review_sections
+        section = {
+            'key': 'HC::general', 'schedule': 'HC', 'part': '', 'item': '',
+            'page': 4, 'end_page': 4, 'text': 'Report assets.',
+            'explicit_codes': [], 'catalog_codes': [],
+        }
+        appendix = {**section, 'key': 'HC::general:2', 'page': 12, 'end_page': 12,
+                    'text': 'Validity edit table; this is not instruction wording.'}
+        payload = {'document': {'kind': 'instructions', 'id': 'doc'}, 'sections': [section, appendix]}
+        with patch('y9c_review.regulatory_edits.checks', return_value=[{'page': 12}]):
+            result = review_sections(payload)
+        self.assertEqual([row['text'] for row in result], ['Report assets.'])

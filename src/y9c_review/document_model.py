@@ -2,6 +2,14 @@
 from functools import lru_cache
 from threading import Lock
 
+MODEL_NAME = 'sentence-transformers/all-MiniLM-L6-v2'
+MODEL_REVISION = '1110a243fdf4706b3f48f1d95db1a4f5529b4d41'
+
+
+class ModelUnavailable(RuntimeError):
+    """The pinned encoder could not be initialized from the local cache."""
+
+
 _LOCK = Lock()
 _ENCODER_INIT = Lock()
 
@@ -11,7 +19,12 @@ def _cached_encoder():
     # No implicit network downloads during an analyst run.
     import torch
     device = 'mps' if torch.backends.mps.is_available() else 'cpu'
-    return SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device=device, local_files_only=True)
+    try:
+        return SentenceTransformer(
+            MODEL_NAME, revision=MODEL_REVISION, device=device, local_files_only=True,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ModelUnavailable('Unable to initialize the pinned MiniLM encoder.') from exc
 
 
 def encoder():

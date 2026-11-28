@@ -36,6 +36,18 @@ def comparable_sections(sections):
     return result
 
 
+def review_sections(document):
+    """Keep published validation tables separate from instruction wording."""
+    metadata = document['document']
+    sections = document['sections']
+    if metadata['kind'] == 'instructions':
+        from y9c_review.regulatory_edits import checks
+        first_appendix_page = min((edit['page'] for edit in checks(metadata['id'])), default=None)
+        if first_appendix_page:
+            sections = [section for section in sections if section['end_page'] < first_appendix_page]
+    return comparable_sections(sections)
+
+
 def alignment(previous, latest, delta):
     if not previous or not latest:
         return 'unpaired', 'No matching item identity in one version. Check for renumbering or extraction gaps before treating this as an addition/removal.'
@@ -49,12 +61,42 @@ def alignment(previous, latest, delta):
         return 'check_alignment', 'Large text or boundary difference. Verify both item headings and page ranges before interpreting the highlights.'
     return 'matched_item','Matched by schedule, part and line-item identity. Text differences still require analyst source verification.'
 
+def word_operations(before, after):
+    """Trim identical boundaries before aligning long instruction sections."""
+    if min(len(before), len(after)) <= 4096:
+        yield from SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
+        return
+    common = min(len(before), len(after))
+    prefix = 0
+    while prefix < common and before[prefix] == after[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < common - prefix and before[-suffix - 1] == after[-suffix - 1]:
+        suffix += 1
+    left_end, right_end = len(before) - suffix, len(after) - suffix
+    if prefix:
+        yield 'equal', 0, prefix, 0, prefix
+    left, right = before[prefix:left_end], after[prefix:right_end]
+    junk = None
+    if min(len(left), len(right)) > 30000:
+        # Generic words in long grouped appendices make poor alignment anchors.
+        # They can still be included when extending matches around distinctive words.
+        limit = max(40, len(right) // 750)
+        common_words = {word for word, count in Counter(right).items() if count > limit}
+        junk = common_words.__contains__
+    matcher = SequenceMatcher(junk, left, right, autojunk=min(len(left), len(right)) > 4096)
+    for tag, i, j, k, l in matcher.get_opcodes():
+        yield tag, i + prefix, j + prefix, k + prefix, l + prefix
+    if suffix:
+        yield 'equal', left_end, len(before), right_end, len(after)
+
+
 @lru_cache(maxsize=256)
 def word_diff(before, after):
     a, b = words(before), words(after)
     possible_reorder=a!=b and Counter(a)==Counter(b)
     left, right, changed_a, changed_b = [], [], set(), set()
-    for operation, i, j, k, l in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    for operation, i, j, k, l in word_operations(a, b):
         if i != j:
             left.append({'changed': operation != 'equal', 'text': ' '.join(a[i:j])})
         if k != l:
@@ -70,8 +112,8 @@ def section_pair(before, after, key):
     old, new = get_document(before), get_document(after)
     if old['document']['kind'] != new['document']['kind']:
         raise ValueError('Choose two versions of the same document type.')
-    a = next((s for s in comparable_sections(old['sections']) if s['key']==key), None)
-    b = next((s for s in comparable_sections(new['sections']) if s['key']==key), None)
+    a = next((s for s in review_sections(old) if s['key']==key), None)
+    b = next((s for s in review_sections(new) if s['key']==key), None)
     if a is None and b is None: raise ValueError('Section not found in either version.')
     diff = word_diff((a or {}).get('text',''),(b or {}).get('text',''))
     return old['document'],new['document'],a,b,diff
@@ -99,6 +141,27 @@ def mark_rects(page, tokens, phrases):
                 rectangles.extend(pymupdf.Rect(words_on_page[index + offset][:4]) for offset in range(len(parts)))
                 break
     return rectangles
+
+
+def validation_edit_rects(page, edit_number, target):
+    """Locate the edit's row using its printed number and target code."""
+    if not re.fullmatch(r'[0-9]{1,10}', edit_number) or not re.fullmatch(r'BH[A-Z0-9]{6}', target):
+        return []
+    page_words = page.get_text('words')
+    for word in page_words:
+        if word[4] != edit_number:
+            continue
+        box = pymupdf.Rect(word[:4])
+        vertical = box.height > box.width
+        lower, upper = (box.x0, box.x1) if vertical else (box.y0, box.y1)
+        axis = 0 if vertical else 1
+        row = [other for other in page_words if lower <= (other[axis] + other[axis + 2]) / 2 <= upper]
+        if not any(normalized(other[4]) == target.lower() for other in row):
+            continue
+        for other in row:
+            box |= pymupdf.Rect(other[:4])
+        return [box]
+    return []
 
 
 def highlight_rects(page, section, changed_indices):

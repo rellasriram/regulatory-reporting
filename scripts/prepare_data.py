@@ -15,5 +15,6 @@ if hashlib.sha256(target.read_bytes()).hexdigest()!=expected:raise SystemExit('M
 print('Public MDRM snapshot restored and checksum verified.')
 if args.models:
     from sentence_transformers import SentenceTransformer
-    SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')
+    from y9c_review.document_model import MODEL_NAME, MODEL_REVISION
+    SentenceTransformer(MODEL_NAME, revision=MODEL_REVISION)
     print('MiniLM encoder cached.')

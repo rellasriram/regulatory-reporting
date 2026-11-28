@@ -3,10 +3,12 @@ from y9c_review.documents import get_document, documents
 from y9c_review.implementation import config
 
 
-def inventory(document, baseline=None):
+def inventory(document, baseline=None, *, form_id=None):
     selected = get_document(document)
     # A form supplies explicit identifiers often absent from prose instructions.
-    forms = [d for d in documents() if d['kind'] == 'form' and d['version'] == selected['document']['version'] and d['id'] != document]
+    forms = [d for d in documents() if d['kind'] == 'form' and d['version'][:7] == selected['document']['version'][:7] and d['id'] != document and (form_id is None or d['id'] == form_id)]
+    if form_id is not None and not forms:
+        raise ValueError('The selected form must match the instruction version.')
     sources = [selected] + [get_document(d['id']) for d in forms]
     mappings = {m['code']: m for m in config()['mappings']}
     entries = {}

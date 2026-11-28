@@ -1,66 +1,99 @@
-# Atlas · FR Y-9C reporting intelligence
+# Atlas · Regulatory change review
 
-One local workspace connects versioned PDF instructions to reporting identifiers, model-proposed calculation rules, source records, and a unified knowledge graph.
+Atlas uses a frozen MiniLM transformer to rank reporting fields and classify changes to FR Y-9C instructions. It links findings to the original PDFs and lets reviewers explore reporting dependencies in Neo4j.
 
-## Start
+[Run Atlas and reproduce the results](#reproducible-demo) · [Find the model code](#deep-learning-code) · [Browse the repository](#repository-map)
+
+## Reproducible demo
+
+Run these steps from the repository root after cloning. The results run uses CPU and requires Python 3.12 and internet access on the first run to download the pinned MiniLM checkpoint.
+
+### 1. Install Python dependencies
+
+On macOS or Linux:
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e . --no-deps
-python scripts/prepare_data.py --models
-python -m y9c_review.catalog
-python -m y9c_review.documents
-ollama pull qwen3:1.7b
-ollama serve
-# In another terminal:
+python -m pip install -r requirements.txt
+python -m pip install -e . --no-deps
+```
+
+On Windows PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e . --no-deps
+```
+
+[requirements.txt](requirements.txt) installs PyTorch, Transformers, Sentence Transformers, PyMuPDF, NumPy, PyArrow, Flask, the Neo4j Python driver, and XlsxWriter. The editable install makes the Atlas package available to Python. On Windows, use `.\.venv\Scripts\python.exe` wherever the commands below use `python`.
+
+### 2. Generate the research results
+
+```bash
+python scripts/reproduce_results.py --download-model
+```
+
+Open `output/pipeline/index.html` in your browser. It includes figures, CSV tables, and links to the code that computes each result. The run regenerates report-wide ranking, the validation-graph ablation, PDF extraction robustness, historical change classification, and reconciliation checks. The same folder contains the raw JSON results and source hashes.
+
+For a quick check, the bundled evaluation scores **1,674 reporting fields**. On the main retrieval case, BM25, text-only MiniLM, and graph-augmented MiniLM find **5, 4, and 5 of 16** labeled lines at rank ten. The paired-edit classifier assigns **7 of 10** exact categories and flags all **4 substantive edits**.
+
+This step prepares the bundled PDFs and model for the app. After the first run, omit `--download-model` to use the cached checkpoint offline. Ollama and Neo4j are unnecessary for this step.
+
+### 3. Run Atlas
+
+```bash
 python -m y9c_review.serve
 ```
 
-Open http://127.0.0.1:8080. Ollama must have a model installed; this workspace uses `qwen3:1.7b` by default. `ATLAS_CHAT_MODEL` can select another installed model. No cloud AI key is needed. Neo4j is optional; on-screen graph exploration and calculations work without it.
+Keep this terminal running and open [http://localhost:8080/](http://localhost:8080/) in your browser. Select **FR Y-9C**, compare **April 2025** with **September 2026**, then filter to **HC-C** to inspect changed wording and linked MDRMs. Open an MDRM from Change Review to explore its graph, or use **Export Excel** to download the comparison. See the [workspace walkthrough](report/WORKSPACE_GUIDE.md) for the click-by-click steps.
 
-## Connected dashboard
+### Optional services for the full app demo
 
-The interface is organized around a reporting data dictionary and a single investigation context:
+**Ask Atlas and Graph assistant.** Install and start [Ollama](https://ollama.com/download). If it is not already running, keep `ollama serve` open in a separate terminal. Then download the local Qwen model:
 
-Three configured loan-source mappings use the existing Parquet/CSV records. Other discovered MDRMs have explicitly generated staging contracts and synthetic records, persisted under `data/workspace/dictionary/`. Every entry has an executable CASE example; a generated eligibility flag is **not** an inferred regulatory rule. Original evidence links, study-catalog associations and sample dictionary mappings are labeled separately. See [the complete walkthrough](report/WORKSPACE_GUIDE.md).
+```bash
+ollama pull qwen3:1.7b
+```
 
-### Core deep learning model
+Ask Atlas uses Ollama for generated explanations. The Graph assistant also uses it to interpret less structured questions. Atlas supplies the default model name, and `ATLAS_CHAT_MODEL` can select another installed model.
 
-Live inference uses the frozen `all-MiniLM-L6-v2` transformer and a PyTorch pair-classification head. The model is fit on dictionary-description/item pairs for the 28-item study scope, matching the proposal's limited-label fallback. The head and embeddings are cached against a catalog signature under `data/processed/`; current input passages are encoded and scored at run time. The application does not replay stored notice scores.
-
-This is not a claim of independently validated notice classification or full-report generalization. Relevance scores are not calibrated probabilities. Expand **Model and evaluation details** to compare the selected item's transformer rank, keyword rank and pretrained cosine score. The original evaluation and frozen-vs-adapted experiments remain in `report/REPORT.md`.
-
-## Editable implementation inputs
-
-`data/workspace/config.json` stores the schema, source registry, MDRM mappings, baseline rules and candidate rules. The shipped sample configuration includes BHCKJ454, BHDMJ454 and BHCKPV09. These identifiers and their scope filters are configuration entries, not branches in the calculation engine. Additional mappings can be added without changing Python or JavaScript.
-
-`data/workspace/sources/` contains actual sample Parquet and CSV inputs. Their presence is explicitly labeled as sample data; internal bank lineage is not inferred from public instructions. The backend supports versioned source files with SHA-256 checksums. Model runs and exports retain the exact input hashes, configuration revision, SQL/parameters, model output, and results in `data/workspace/runs/`.
-
-The transformer ranks reporting relevance. SQLite computes illustrative data impact from supplied mappings; the classifier never invents amounts. The local impact model proposes candidate category and source scope from an analyst request and retrieved instructions; the UI executes the validated candidate and exposes its rules and records. A model proposal must use registered source/category identifiers and valid citation IDs. Valid citation IDs do not guarantee that a model's interpretation is correct. An analyst must review scope, effective dates, consolidation and other applicable conditions before accepting a proposed implementation. Arithmetic reconciliation does not certify compliance.
-
-[Workspace guide](report/WORKSPACE_GUIDE.md)
-
-## Neo4j
+**Interactive knowledge graph.** Install and start [Docker with Compose](https://docs.docker.com/get-docker/), then run:
 
 ```bash
 docker compose up -d
 ```
 
-Open http://localhost:7475, connect to `bolt://localhost:7688`. Local credentials are user `neo4j`, password `y9c-review-local` as configured in `docker-compose.yml`.
+Open **Knowledge graph → Build graph** in the selected report workspace. Search for an MDRM, expand its connections, or use **Ask the graph** for guided investigations. The Cypher editor supplies the selected document ID as `$snapshot`. In [Neo4j Browser](http://localhost:7475/browser/), connect to `bolt://localhost:7688`. Local credentials are in [docker-compose.yml](docker-compose.yml).
 
-The backend graph-sync endpoint writes the same unified evidence and dictionary graph into a namespaced `AtlasNode` snapshot, including CASE expressions and generated-contract labels. Its generated relationships are refreshed when rules change; unrelated labels/data are untouched. Historical immutable PDF evidence and saved analysis files remain available locally. The obsolete standalone implementation namespace is migrated away during sync.
+## Methods and scope
 
-The older `python -m y9c_review.graph_load` command is a separate research/evaluation loader that wipes its configured database. It is not used by the workspace sync.
+- **Field relevance.** A PyTorch head scores pairs of MiniLM embeddings. Documented field links scope the live ranking, and relevance orders evidence review.
+- **Change classification.** A second head classifies changes using before-and-after embeddings and defers uncertain edits. The results page compares both approaches with lexical baselines and records their limitations.
+- **Evidence and lineage.** Original PDFs support regulatory field links and published checks. The graph identifies configured and generated source lineage separately. Reconciliation uses synthetic positions.
+- **Other reports.** Add an FFIEC report to index its Instructions PDFs and run a page-level comparison. The FR Y-9C experiments use the bundled historical versions.
 
-## Validation and boundaries
+## Deep learning code
 
-```bash
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
-node --check src/y9c_review/web/project-ui.js
-```
+| File | What to look for |
+| --- | --- |
+| [`document_model.py`](src/y9c_review/document_model.py) | Loads the pinned, frozen MiniLM encoder. |
+| [`train.py`](src/y9c_review/train.py) | Defines and trains the PyTorch relevance head. Also runs the optional last-layer fine-tuning experiment. |
+| [`change_analysis.py`](src/y9c_review/change_analysis.py) | Scores changed instructions against documented reporting fields and breaks down the score. |
+| [`semantic_change.py`](src/y9c_review/semantic_change.py) | Encodes paired edits, fits a classification head, and defers uncertain changes. |
+| [`report_benchmark.py`](src/y9c_review/report_benchmark.py) | Compares BM25, MiniLM, the trained head, and graph-augmented embeddings, including PDF robustness checks. |
 
-Extraction is structural PyMuPDF parsing, not perfect document understanding. OCR is required for scanned PDFs. Wrapped headings, tables, boundaries and historical MDRM mappings require verification. Comparison aligns schedule/part/item identities; renumbered or low-overlap items are flagged for review. Main evidence and original PDFs are in `data/documents/`; back up that directory and `data/workspace/`.
+The [result generator](scripts/reproduce_results.py) runs the main evaluations and writes the tables and figures.
 
-This is a localhost research application with an enterprise-style interface. Authentication, access control and production hosting are not configured. The original curated MiniLM ranking evaluation is documented in `report/REPORT.md`; it is separate from live implementation analysis.
+## Repository map
+
+| Looking for | Start here |
+| --- | --- |
+| Run every main evaluation | [`scripts/reproduce_results.py`](scripts/reproduce_results.py) calls the [pipeline](src/y9c_review/pipeline.py) and the [classification evaluator](scripts/evaluate_semantic_changes.py). |
+| Understand an evaluation case | [Ranking labels](data/labels.json) and [historical edit labels](data/semantic_change_evaluation.json). The classifier uses separate [synthetic training pairs](data/semantic_change_training.json). |
+| Verify data provenance | [Bundled PDF sources](historical/SOURCES.md) and the [public MDRM snapshot](data/public/README.md). |
+| Follow a request from the app | [Flask routes](src/y9c_review/serve.py), [Change Review UI](src/y9c_review/web/project-ui.js), and [graph queries](src/y9c_review/knowledge_graph.py). |
+| Find automated checks | [`tests/`](tests/). Run with `python -m unittest discover -s tests`. |
+
+The generated results are written to `output/pipeline/`. Pass `--output-dir PATH` to keep a separate run. The [historical 28-line study](report/REPORT.md) can also be rerun with `python -m y9c_review.train --output-dir output/pipeline/curated` after caching MiniLM.

@@ -1,0 +1,3 @@
+scenario,BHCK2948,BHCKG105,BHCK2170,expected_BHCK3300,expected_difference
+balanced,825000,175000,1000000,1000000,0
+asset_discrepancy,825000,175000,1005000,1000000,5000

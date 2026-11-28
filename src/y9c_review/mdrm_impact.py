@@ -38,6 +38,45 @@ def overview(changes,document):
         else:scope_candidates.append(row)
     return {'items':primary,'scope_candidates':scope_candidates,'dictionary_count':len(data['items']),'note':'Affected-item candidates are attributed by item identity, parent applicability and explicit references. Wording differences and semantic relevance do not establish regulatory impact or compliance.'}
 
+def documented_field_graph(changes, document, baseline):
+    """Use printed form identifiers or codes explicitly named in the instructions."""
+    from y9c_review.reporting_dictionary import metadata_for
+
+    entries = inventory(document, baseline)['items']
+    links = {}
+    for change in changes:
+        section = change.get('after') or change['before']
+        if not section.get('item'):
+            continue
+        for entry in entries:
+            references = [
+                ref for ref in entry['references']
+                if ref['method'] == 'explicit_pdf' and ref['kind'] == 'form'
+                and identity_matches(ref, section)
+            ]
+            if not references and entry['code'] in section.get('explicit_codes', []):
+                references = [{
+                    'document': document if change.get('after') else baseline, 'page':section['page'],
+                    'schedule':section['schedule'], 'part':section.get('part', ''), 'item':section['item'],
+                    'title':section['title'], 'kind':'instructions', 'method':'explicit_pdf',
+                }]
+            if not references:
+                continue
+            code = entry['code']
+            row = links.setdefault((code, section['schedule']), {
+                'code':code, 'basis':'direct_item', 'schedule':section['schedule'],
+                'references':[], 'change_keys':[],
+            })
+            row['references'].extend(ref for ref in references if ref not in row['references'])
+            row['change_keys'].append(change['key'])
+    known = metadata_for(entries) if links else {}
+    rows = list(links.values())
+    return {
+        'section':(changes[0].get('after') or changes[0]['before']) if len(changes) == 1 else {},
+        'items':rows, 'field_metadata':{code:known[code] for code, _ in links if code in known},
+    }
+
+
 def for_change(before,after,key):
     from y9c_review.comparison import section_pair,alignment
     from y9c_review.qa import corpus

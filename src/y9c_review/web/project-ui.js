@@ -1,113 +1,666 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:3}),pretty=v=>typeof v==='string'?v:JSON.stringify(v),sign=v=>(v>0?'+':'')+num(v);
-const state={documents:[],dictionary:null,entry:null,code:null,analysis:null,change:null,context:null,direction:'bottom',view:'lineage',opened:[],graphTrail:null,history:[],page:'review',pdf:null,requests:{library:0,entry:0,change:0,chat:0},busy:false};
+const state={documents:[],dictionary:null,entry:null,code:null,analysis:null,change:null,context:null,history:[],page:'review',pdf:null,requests:{library:0,entry:0,change:0,chat:0},busy:false};
 async function api(path,options){const response=await fetch(path,options);let data;try{data=await response.json();}catch{throw Error('The local server did not return a valid response. Retry the request.');}if(!response.ok)throw Error(data.error||'Request failed');return data;}
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),params=()=>({document:$('report-select').value,baseline:$('baseline-select').value}),dictionaryURL=code=>'/api/reporting-dictionary?'+new URLSearchParams({...params(),...(code?{code}: {})});
 function status(id,message,error=false){$(id).textContent=message;$(id).classList.toggle('error',error);}
-function download(value,name,type='application/json'){const url=URL.createObjectURL(new Blob([typeof value==='string'?value:JSON.stringify(value,null,2)],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function go(page){state.page=page;document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==page);document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);b.setAttribute('aria-current',b.dataset.page===page?'page':'false');});$('location-label').textContent={review:'Change review',dictionary:'Dictionary',impact:'Impact',assistant:'Report assistant'}[page];window.scrollTo({top:0,behavior:'instant'});if(page==='assistant')renderChatContext();}
-function selectView(view){state.view=view;document.querySelectorAll('.entry-view').forEach(el=>el.hidden=el.id!==view+'-view');document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));}
-async function loadLibrary(preferred){state.documents=(await api('/api/change-inputs')).documents;const docs=state.documents.filter(d=>d.kind==='instructions');$('report-select').innerHTML=docs.map(d=>`<option value="${d.id}">${esc(d.version)} · ${esc(d.filename)}</option>`).join('');if(preferred&&docs.some(d=>d.id===preferred))$('report-select').value=preferred;setBaseline();await loadDictionary();}
-function setBaseline(){const doc=state.documents.find(d=>d.id===$('report-select').value);$('baseline-select').innerHTML=state.documents.filter(d=>d.kind===doc?.kind&&d.id!==doc?.id).map(d=>`<option value="${d.id}">${esc(d.version)} · ${esc(d.filename)}</option>`).join('');const older=[...$('baseline-select').options].find(o=>o.textContent.slice(0,4)<doc?.version?.slice(0,4));if(older)$('baseline-select').value=older.value;$('active-version').textContent=doc?doc.version+' · FR Y-9C':'No indexed instructions';}
+function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function download(value,name,type='application/json'){
+    downloadBlob(new Blob([typeof value==='string'?value:JSON.stringify(value,null,2)],{type}), name);
+}
+async function exportExcel(button, feedback, kind, data, filename) {
+    if (!data) return;
+    button.disabled = true;
+    feedback.textContent = 'Preparing workbook…';
+    try {
+        const response = await fetch('/api/export/'+kind+'.xlsx', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw Error(error.error || 'Excel export did not complete. Try again.');
+        }
+        downloadBlob(await response.blob(), filename);
+        feedback.textContent = '';
+    } catch (error) {
+        feedback.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+function go(page){if(page==='assistant'){openAssistant();return;}state.page=page;document.querySelectorAll('.page').forEach(el=>el.hidden=el.id!==page);document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);b.setAttribute('aria-current',b.dataset.page===page?'page':'false');});$('location-label').textContent={review:'Change review',dictionary:'Reporting fields'}[page];$('upload-open').hidden=page!=='review';window.scrollTo({top:0,behavior:'instant'});if(!$('assistant').hidden)renderChatContext();}
+const reportDate = new Intl.DateTimeFormat('en-US', {month:'long',year:'numeric',timeZone:'UTC'});
+function versionOption(doc, library) {
+    const duplicate = library.some(other => other.id !== doc.id && other.kind === doc.kind && other.version.slice(0,7) === doc.version.slice(0,7));
+    const label = reportDate.format(new Date(doc.version + 'T00:00:00Z'));
+    return `<option value="${esc(doc.id)}" title="${esc(doc.filename)}">${esc(label + (duplicate ? ' · ' + doc.filename : ''))}</option>`;
+}
+const historyKey = 'atlas-comparison-history-v1';
+const day = 24 * 60 * 60 * 1000;
+const shortVersion = date => reportDate.format(new Date(date+'T00:00:00Z'));
+
+function readComparisonHistory() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(historyKey) || '[]');
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+}
+
+function renderComparisonHistory() {
+    const rows = readComparisonHistory().flatMap(run => {
+        const before = state.documents.find(doc => doc.id === run?.before);
+        const after = state.documents.find(doc => doc.id === run?.after);
+        return before && after && Number.isInteger(run.matched) ? [{...run,before,after}] : [];
+    }).slice(0,4);
+    const host = $('recent-comparison-list');
+    $('recent-comparisons').hidden = !rows.length;
+    host.innerHTML = rows.map((row,index) => `<article><div><strong>${esc(shortVersion(row.before.version))} → ${esc(shortVersion(row.after.version))}</strong><span>${num(row.matched)} matched changes${Number.isInteger(row.review)?' · '+num(row.review)+' to review':''}</span></div>
+        <button class="button secondary small" type="button" data-recent-pair="${index}" ${state.busy?'disabled':''}>Compare again</button></article>`).join('');
+    host.querySelectorAll('button').forEach(button => button.onclick = () => {
+        const row = rows[Number(button.dataset.recentPair)];
+        useVersionPair(row.before.id,row.after.id,true);
+    });
+}
+
+function rememberComparison(pair,result) {
+    if (result.model_unavailable) return;
+    try {
+        const prior = readComparisonHistory().filter(run => run?.before!==pair.baseline || run.after!==pair.document);
+        const current = {
+            before:pair.baseline,after:pair.document,
+            matched:result.changes.filter(change => change.alignment==='matched_item').length,
+            review:result.changes.filter(change => change.alignment!=='matched_item').length,
+        };
+        localStorage.setItem(historyKey,JSON.stringify([current,...prior].slice(0,4)));
+    } catch { /* Comparison still works when browser storage is unavailable. */ }
+}
+
+function renderReviewSetup() {
+    document.querySelectorAll('.setup-workflow span').forEach((step,index) => {
+        if (index === (state.analysis ? 1 : 0)) step.setAttribute('aria-current','step');
+        else step.removeAttribute('aria-current');
+    });
+    const pair = params();
+    const docs = state.documents.filter(doc => doc.kind==='instructions');
+    const previous = docs.find(doc => doc.id===pair.baseline);
+    const current = docs.find(doc => doc.id===pair.document);
+    const valid = previous && current && previous.id!==current.id;
+    $('run-analysis').disabled = state.busy || !valid;
+    const presets = [];
+    const newest = docs[0];
+    if (newest) {
+        const prior = docs.find(doc => doc.version < newest.version);
+        const priorYear = docs.find(doc => doc.version.slice(0,4) < newest.version.slice(0,4));
+        if (prior) presets.push({before:prior,after:newest,label:'Latest two versions'});
+        if (priorYear && priorYear.id!==prior?.id) presets.push({before:priorYear,after:newest,label:'Prior-year baseline'});
+    }
+    const presetHost = $('review-presets');
+    presetHost.innerHTML = presets.map((preset,index) => `<button class="button secondary small" type="button" data-preset="${index}" aria-pressed="${preset.before.id===pair.baseline&&preset.after.id===pair.document}" ${state.busy?'disabled':''}>${preset.label}<small>${esc(shortVersion(preset.before.version))} → ${esc(shortVersion(preset.after.version))}</small></button>`).join('');
+    presetHost.querySelectorAll('button').forEach(button => button.onclick = () => {
+        const preset = presets[Number(button.dataset.preset)];
+        useVersionPair(preset.before.id,preset.after.id);
+    });
+    const form = state.documents.find(doc => doc.kind==='form' && doc.version.slice(0,7)===current?.version.slice(0,7));
+    const sourceList = $('review-source-list');
+    const sources = [['Baseline',previous],['Under review',current],['Reporting form',form]];
+    $('source-library-count').textContent = docs.length === 1 ? '1 indexed version' : num(docs.length)+' indexed versions';
+    sourceList.innerHTML = sources.map(([role,doc],index) => `<div class="source-preflight-row"><div><span>${role}</span>
+        <strong>${doc?esc(shortVersion(doc.version)):role==='Reporting form'?'No same-month form indexed':'Select a version'}</strong>
+        ${doc?`<small title="${esc(doc.filename)}">${num(doc.pages)} PDF pages · ${num(doc.schedules.length)} indexed schedules</small>`:''}</div>
+        ${doc?`<button type="button" class="button secondary small" data-review-source="${index}" aria-label="Open ${role.toLowerCase()} PDF">View PDF ↗</button>`:''}</div>`).join('');
+    sourceList.querySelectorAll('button').forEach(button => button.onclick = () => {
+        const [role,doc] = sources[Number(button.dataset.reviewSource)];
+        openPdf(doc.id,1,role+' · '+shortVersion(doc.version));
+    });
+    let note = 'Choose two different versions to compare.';
+    if (valid) {
+        const gap = Math.round((Date.parse(current.version)-Date.parse(previous.version))/day);
+        note = gap>0 ? num(gap)+' days between versions.' : gap<0 ?
+            'The baseline is later than the version under review. Review the direction before comparing.' :
+            'Both documents have the same effective date.';
+    }
+    $('pair-note').textContent = note;
+    renderComparisonHistory();
+}
+
+async function useVersionPair(before, after, run = false) {
+    if (state.busy) return;
+    if (params().baseline!==before || params().document!==after) {
+        invalidate();
+        $('report-select').value = after;
+        setBaseline();
+        $('baseline-select').value = before;
+        renderReviewSetup();
+        try {
+            await loadDictionary();
+        } catch (error) {
+            status('run-status',error.message,true);
+            return;
+        }
+    }
+    if (run && params().baseline===before && params().document===after) $('analysis-form').requestSubmit();
+}
+async function loadLibrary(preferred){state.documents=(await api('/api/change-inputs')).documents;const docs=state.documents.filter(d=>d.kind==='instructions');$('report-select').innerHTML=docs.map(d=>versionOption(d,docs)).join('');if(preferred&&docs.some(d=>d.id===preferred))$('report-select').value=preferred;setBaseline();renderReviewSetup();if(params().document)await loadDictionary();else status('run-status','Add an instruction PDF to populate the comparison.');}
+function setBaseline(){const doc=state.documents.find(d=>d.id===$('report-select').value);const graphLink=$('report-knowledge-graph');graphLink.hidden=!doc;if(doc)graphLink.href='/reports/fr-y9c/graph?'+new URLSearchParams({document:doc.id});$('baseline-select').innerHTML=state.documents.filter(d=>d.kind===doc?.kind&&d.id!==doc?.id).map(d=>versionOption(d,state.documents)).join('');const older=state.documents.find(d=>d.kind===doc?.kind&&d.version.slice(0,4)<doc.version.slice(0,4));if(older)$('baseline-select').value=older.id;$('active-version').textContent=doc?shortVersion(doc.version)+' · FR Y-9C':'No indexed instructions';}
 function invalidate(){state.analysis=null;state.change=null;state.context=null;state.history=[];state.requests.change++;state.requests.entry++;$('comparison-workspace').hidden=true;$('chat-thread').innerHTML='<div class="chat-welcome"><h2>New report scope</h2><p>Ask about the selected instructions.</p></div>';status('run-status','Version selection changed. Run analysis to establish the new change context.');}
-async function loadDictionary(){const token=++state.requests.library;status('run-status','Loading the reporting dictionary and registered source mappings…');const data=await api(dictionaryURL());if(token!==state.requests.library)return;data.items.sort((a,b)=>Number(b.mapped)-Number(a.mapped)||a.code.localeCompare(b.code));state.dictionary=data;const previous=state.code;$('dictionary-count').textContent=num(data.items.length);$('dictionary-schedule').innerHTML='<option value="">All schedules</option>'+[...new Set(data.items.map(e=>e.schedule))].sort().map(s=>`<option>${esc(s)}</option>`).join('');renderContext();renderDictionaryList();const pick=data.items.find(e=>e.code===previous)||data.items.find(e=>e.code==='BHDM1766')||data.items.find(e=>e.schedule==='HC-C'&&e.item==='4')||data.items.find(e=>e.schedule==='HC-C')||data.items[0];if(pick)await selectCode(pick.code);if(!state.busy)status('run-status',state.analysis?'Comparison ready. Select an instruction to trace its implementation.':'Ready. Run analysis to compare source versions, or explore the sample data dictionary.');}
-$('report-select').onchange=async()=>{invalidate();setBaseline();try{await loadDictionary();}catch(e){status('run-status',e.message,true);}};$('baseline-select').onchange=async()=>{invalidate();try{await loadDictionary();}catch(e){status('run-status',e.message,true);}};
-$('analysis-form').onsubmit=async e=>{e.preventDefault();if(state.busy)return;const context=params();state.busy=true;$('run-analysis').disabled=true;$('run-analysis').textContent='Analyzing…';status('run-status','Comparing instruction wording and running the live transformer. A first run can take about a minute.');try{const result=await post('/api/analyze-change',{mode:'versions',before:context.baseline,after:context.document});if(context.document!==params().document||context.baseline!==params().baseline)return;state.analysis=result;renderComparison();status('run-status',result.message||`${result.changes.length} wording differences · ${result.items.length} model-ranked items · ${(result.elapsed_ms/1000).toFixed(1)}s`);$('comparison-workspace').scrollIntoView({behavior:'smooth',block:'start'});}catch(error){status('run-status',error.message,true);}finally{state.busy=false;$('run-analysis').disabled=false;$('run-analysis').innerHTML='Run analysis <span>↗</span>';}};
-function renderComparison(){const result=state.analysis;$('comparison-workspace').hidden=false;const changes=(result.changes||[]).filter(c=>c.wording_changed);$('change-schedule').innerHTML='<option value="">All schedules</option>'+[...new Set(changes.map(c=>(c.after||c.before).schedule))].sort().map(s=>`<option>${esc(s)}</option>`).join('');const hccRanked=result.items;$('rank-count').textContent='('+hccRanked.length+')';$('ranking-list').innerHTML=hccRanked.map(i=>`<button data-ranked="${esc(i.id)}"><span class="rank-number">${i.rank}</span><span><b>${esc(i.schedule+' · '+i.item)}</b><small>${esc(i.title)}</small></span><span>${i.score.toFixed(3)}</span><span>Inspect dictionary →</span></button>`).join('');$('ranking-list').querySelectorAll('button').forEach(b=>b.onclick=()=>{const item=result.items.find(i=>i.id===b.dataset.ranked);handoff({schedule:item.schedule,item:item.item,title:item.title,origin:'Model relevance candidate',codes:item.codes});});$('model-description').textContent=[result.model,result.method,result.training,`Scored ${result.scored_chunks||0} of ${result.total_chunks||0} extracted change chunks. A rank is not confirmation of a regulatory change.`].filter(Boolean).join(' · ');renderMdrmOverview();filterChanges();}
-function filterChanges(){const q=$('change-search').value.toLowerCase(),schedule=$('change-schedule').value,alignment=$('change-alignment').value,rows=(state.analysis?.changes||[]).filter(c=>c.wording_changed).filter(c=>{const s=c.after||c.before;return(!schedule||s.schedule===schedule)&&(!alignment||c.alignment===alignment)&&(!q||[c.key,s.title,s.text].join(' ').toLowerCase().includes(q));});rows.sort((a,b)=>{const rank=c=>{const item=String((c.after||c.before).item||'');return item==='4'?0:item.startsWith('4.')?1:2;};return rank(a)-rank(b)||String((a.after||a.before).item||'').localeCompare(String((b.after||b.before).item||''));});$('change-count').textContent=rows.length+' matching changes';$('change-list').innerHTML=rows.map((c,index)=>{const s=c.after||c.before;return `<button data-change="${index}" class="change-row ${c.key===state.change?.key?'active':''}"><span class="change-row-title">${esc(s.schedule+' · '+(s.item||'Guidance'))}</span><span class="change-caption">${esc(s.title||'Instruction wording').slice(0,85)}</span><span class="change-tags"><span>+${c.added_words} / −${c.removed_words} words</span><span class="quality ${c.alignment==='matched_item'?'':'needs-review'}">${c.alignment==='matched_item'?'Matched item':'Verify alignment'}</span></span></button>`;}).join('');$('change-list').querySelectorAll('button').forEach(b=>b.onclick=()=>chooseChange(rows[Number(b.dataset.change)]));const current=rows.find(c=>c.key===state.change?.key)||rows.find(c=>(c.after||c.before).item==='4')||rows[0];if(current)chooseChange(current);else{$('change-detail').innerHTML='<div class="empty">No wording differences match these filters. Identical wording does not establish a reporting rule change.</div>';}}
-function matchesEntry(change,entry){const s=change?.after||change?.before;if(!s||!entry)return false;return entry.schedule===s.schedule&&entry.item===s.item;}
-async function chooseChange(change){state.change=change;const token=++state.requests.change;document.querySelectorAll('.change-row').forEach(b=>b.classList.toggle('active',b.querySelector('.change-row-title')?.textContent===(change.after||change.before).schedule+' · '+((change.after||change.before).item||'Guidance')));const s=change.after||change.before;state.context={schedule:s.schedule,item:s.item,part:s.part||'',key:change.key,title:s.title,origin:'Selected instruction change'};renderContext();$('change-detail').innerHTML='<div class="empty">Loading exact wording and highlighted original PDF pages…</div>';try{const p=params(),detail=await api('/api/compare/section?'+new URLSearchParams({before:p.baseline,after:p.document,key:change.key}));if(token!==state.requests.change)return;const linked=state.dictionary.items.filter(e=>contextMatch(e));$('change-detail').innerHTML=`<div class="evidence-heading"><div><span class="eyebrow">SELECTED REQUIREMENT</span><h2>${esc(s.schedule+' · '+(s.item||'Guidance'))}</h2><p>${esc(s.title)}</p></div><button id="trace-change" class="button primary">Trace implementation →</button></div><details class="link-check"><summary>Inspect MDRM associations and evidence</summary><p>A tie means the form or the line dictionary associates this item with the code. It is not a finding that the reported amount must change. Model similarity is kept separate and is not a confirmed impact.</p>${linked.length?linked.slice(0,6).map(e=>{const why=association(e);return `<article><div class="link-code"><b>${esc(e.code)}</b><span class="link-basis">${esc(why.label)}</span></div><p>${esc(why.text)}</p><div class="mdrm-impact-actions"><button class="button secondary small" data-linked-code="${esc(e.code)}" data-linked-page="dictionary">Dictionary</button><button class="button secondary small" data-linked-code="${esc(e.code)}" data-linked-page="impact">Follow the variance</button></div></article>`;}).join(''):'<p>No form line or dictionary row ties an MDRM to this item. Do not treat a nearby code as impacted.</p>'}</details><div class="alignment-note ${change.alignment==='matched_item'?'matched':''}"><b>${change.alignment==='matched_item'?'Item identity matched':'Source alignment needs review'}</b><span>${esc(change.alignment_note||'Verify both source headings before interpreting differences.')}</span></div><div class="change-detail-tabs"><button id="impact-tab">Affected MDRMs</button><button id="pdf-tab" class="active">Highlighted PDFs</button></div><div id="mdrm-attribution" hidden><div class="empty">Resolving identifiers from this schedule and line-item context…</div></div><div class="pdf-pair" id="pdf-evidence">${['before','after'].map(side=>{const section=detail[side],doc=detail[side+'_document'];if(!section)return '<div class="empty">No aligned section in this version.</div>';const pages=detail.highlight_pages[side].length?detail.highlight_pages[side]:[{page:section.page,words:0}];return `<section><div class="pdf-column-heading"><b>${side==='before'?'Baseline':'Selected'} <span>${esc(doc.version)}</span></b><small>${side==='before'?'Red marks removed wording':'Blue marks added wording'}</small></div><select data-page-select="${side}" aria-label="${side} highlighted page">${pages.map(p=>`<option value="${p.page}">PDF ${p.page} · ${p.words} highlighted words</option>`).join('')}</select><div class="paper"><img id="comparison-${side}" alt="${side} original PDF with changed wording highlighted"></div><button class="button text small" data-enlarge="${side}">Enlarge PDF ↗</button><details class="wording"><summary>Read extracted wording</summary><div class="${side}">${detail.diff[side].map(r=>r.changed?`<mark>${esc(r.text)}</mark>`:esc(r.text)).join(' ')}</div></details></section>`;}).join('')}</div>`;$('trace-change').onclick=()=>handoff(state.context);$('change-detail').querySelectorAll('[data-linked-code]').forEach(b=>b.onclick=()=>handoff(state.context,b.dataset.linkedCode,b.dataset.linkedPage||'impact'));$('change-detail').querySelectorAll('[data-page-select]').forEach(select=>{const side=select.dataset.pageSelect,highlight={before:p.baseline,after:p.document,key:change.key,side};const update=()=>$('comparison-'+side).src=`/api/documents/${detail[side+'_document'].id}/pages/${select.value}.png?${new URLSearchParams(highlight)}`;select.onchange=update;update();$('change-detail').querySelector(`[data-enlarge="${side}"]`).onclick=()=>openPdf(detail[side+'_document'].id,Number(select.value),s.schedule+' '+s.item,highlight);});$('impact-tab').onclick=()=>changeReviewTab('impact');$('pdf-tab').onclick=()=>changeReviewTab('pdf');loadChangeMdrms(change,token);}catch(error){if(token===state.requests.change)$('change-detail').innerHTML=`<div class="empty error">${esc(error.message)}</div>`;}}
-function association(entry){const refs=entry.references||[],same=r=>r.schedule===entry.schedule&&r.item===entry.item,form=refs.find(r=>r.kind==='form'&&r.method==='explicit_pdf'&&same(r)),named=refs.find(r=>r.kind==='instructions'&&r.method==='explicit_pdf'&&same(r)),catalog=refs.find(r=>r.method==='study_catalog'&&same(r)),edit=refs.find(r=>r.method==='published_edit_target'&&same(r));if(form)return {label:'Printed on this line of the form',text:`Schedule ${form.schedule} item ${form.item} prints ${entry.code} on the reporting form, PDF ${form.page}. That is the tie. It does not prove this wording change alters the amount.`};if(named)return {label:'Named in this item’s instructions',text:`The instruction text for this item contains ${entry.code} on PDF ${named.page}. That cites the code. It does not by itself prove the reported amount must change.`};if(catalog)return {label:'Mapped from this line',text:`The line dictionary maps Schedule ${catalog.schedule} item ${catalog.item} to ${entry.code} (${catalog.title}). The instruction sentence does not print the code, so check the form before calling it impacted.`};if(edit)return {label:'Named by a validation edit',text:`${edit.title}. An edit tests a reported number. It does not mean the instruction change redefined this line.`};return {label:'Not resolved',text:'No form line or instruction citation ties this code to the selected item. Do not treat it as impacted.'};}
+async function loadDictionary(){const token=++state.requests.library;status('run-status','Loading the reporting dictionary and registered source mappings…');const data=await api(dictionaryURL());if(token!==state.requests.library)return;data.items.sort((a,b)=>Number(b.mapped)-Number(a.mapped)||a.code.localeCompare(b.code));state.dictionary=data;const previous=state.code;$('dictionary-count').textContent=num(data.items.length);$('dictionary-schedule').innerHTML='<option value="">All schedules</option>'+[...new Set(data.items.map(e=>e.schedule))].sort().map(s=>`<option>${esc(s)}</option>`).join('');renderContext();renderDictionaryList();const pick=data.items.find(e=>e.code===previous)||data.items.find(e=>e.mapped)||data.items.find(e=>e.schedule==='HC-C')||data.items[0];if(pick)await selectCode(pick.code);if(!state.busy)status('run-status',state.analysis?'Comparison ready. Select an instruction to trace its implementation.':'Ready to compare the selected instruction versions.');}
+$('report-select').onchange=async()=>{invalidate();setBaseline();renderReviewSetup();try{await loadDictionary();}catch(e){status('run-status',e.message,true);}};$('baseline-select').onchange=async()=>{invalidate();renderReviewSetup();try{await loadDictionary();}catch(e){status('run-status',e.message,true);}};
+$('analysis-form').onsubmit=async e=>{e.preventDefault();if(state.busy)return;const context=params();if(!context.baseline||!context.document||context.baseline===context.document)return;state.busy=true;renderReviewSetup();$('baseline-select').disabled=true;$('report-select').disabled=true;$('run-analysis').disabled=true;$('run-analysis').textContent='Analyzing…';status('run-status','Comparing wording and linking reporting fields. This can take up to a minute.');try{const result=await post('/api/analyze-change',{mode:'versions',before:context.baseline,after:context.document});if(context.document!==params().document||context.baseline!==params().baseline)return;rememberComparison(context,result);state.analysis=result;state.change=null;rankedChanges.clear();$('change-semantic').value='';$('change-alignment').value=result.changes.some(change=>change.alignment==='matched_item')?'matched_item':'';renderComparison();status('run-status',result.message||`Comparison completed in ${(result.elapsed_ms/1000).toFixed(1)}s.`);$('results-heading').focus({preventScroll:true});$('comparison-workspace').scrollIntoView({block:'start',behavior:'smooth'});}catch(error){status('run-status',error.message,true);}finally{state.busy=false;$('baseline-select').disabled=false;$('report-select').disabled=false;$('run-analysis').textContent='Compare versions';renderReviewSetup();}};
+function renderComparison(){const result=state.analysis;$('comparison-workspace').hidden=false;const changes=(result.changes||[]).filter(c=>c.wording_changed);const stats=[
+    ['Matched instruction changes',changes.filter(change=>change.alignment==='matched_item').length],
+    ['Documented fields ranked',new Set(result.items.flatMap(item=>item.codes)).size],
+    ['Other passages to review',changes.filter(change=>change.alignment!=='matched_item').length]
+];$('review-summary').innerHTML=stats.map(([label,value])=>`<div><span>${label}</span><strong>${num(value)}</strong></div>`).join('');$('change-schedule').innerHTML='<option value="">All schedules</option>'+[...new Set(changes.map(c=>(c.after||c.before).schedule))].sort().map(s=>`<option>${esc(s)}</option>`).join('');rankingScope='all';filterChanges();refreshRanking();}
+let activeScoreStage = 3;
+
+const scoreInputs = [
+    {key:'query_contribution',name:'Changed wording',detail:'The model multiplies each component of the changed-text embedding by its learned change-text weight, then adds the products.'},
+    {key:'field_contribution',name:'Field definition',detail:'The model multiplies each component of the reporting-field embedding by its learned field weight, then adds the products.'},
+    {key:'gap_contribution',name:'Embedding difference',detail:'The model takes the absolute difference in each dimension, multiplies it by its learned difference weight, and adds the products.'},
+    {key:'bias',name:'Bias',detail:'The bias is an intercept learned during training. It is added to every pair’s raw score.'},
+    {key:'logit',name:'Raw score',detail:'The raw score is the sum of the three weighted embedding terms and the bias.'},
+    {key:'score',name:'Relevance',detail:'Sigmoid converts the raw score to a value from zero to one. It preserves rank order. The score has no calibrated probability interpretation.'},
+];
+
+function renderScoreFlow(item) {
+    const host = $('neural-network');
+    const detail = item?.score_breakdown;
+    if (!detail) {
+        host.textContent = 'Select a ranked field to inspect its score.';
+        return;
+    }
+    const values = {...detail,score:item.score};
+    const fmt = value => (value >= 0 ? '+' : '−') + Math.abs(value).toFixed(4);
+    const max = Math.max(.001,...scoreInputs.slice(0,4).map(input => Math.abs(values[input.key])));
+    const showNode = key => {
+        const input = scoreInputs.find(node => node.key === key);
+        host.querySelectorAll('[data-score-node]').forEach(button => button.setAttribute('aria-pressed',button.dataset.scoreNode === key));
+        $('score-node-reason').textContent = input.detail;
+        if (state.change && rankingScope === 'selected' && item.passage?.key === state.change.key) {
+            reviewFocus = {type:'score',code:item.codes[0],item,node:input.name};
+            if (!$('assistant').hidden) renderChatContext();
+        }
+    };
+    const terms = scoreInputs.slice(0,4).map(input => {
+        const value = values[input.key];
+        return `<button type="button" class="score-node term ${value<0?'negative':''}" data-score-node="${input.key}" aria-pressed="false"><span>${input.name}</span><b>${fmt(value)}</b><i aria-hidden="true" style="width:${100*Math.abs(value)/max}%"></i></button>`;
+    }).join('');
+    host.innerHTML = `<div class="actual-score-graph"><div class="score-terms">${terms}</div><div class="score-connector" aria-hidden="true"><span>Σ</span></div>
+        <button type="button" class="score-node raw" data-score-node="logit" aria-pressed="false"><span>Raw score</span><b>${values.logit.toFixed(4)}</b></button>
+        <div class="score-transform" aria-hidden="true"><span>σ</span></div><button type="button" class="score-node output" data-score-node="score" aria-pressed="false"><span>Relevance</span><b>${item.score.toFixed(4)}</b></button></div>
+        <p id="score-node-reason" role="status"></p>`;
+    host.querySelectorAll('[data-score-node]').forEach(button => button.onclick = () => showNode(button.dataset.scoreNode));
+    $('score-node-reason').textContent = 'Select a node to see its role in the calculation. Blue terms increase the raw score, and rose terms decrease it.';
+}
+
+function scoreStageDetail(item) {
+    const score = item.score_breakdown;
+    if (!score) return '<p class="muted">Run the comparison again to inspect the calculation.</p>';
+    const number = value => Number(value).toFixed(4);
+    const signed = value => (value >= 0 ? '+' : '−') + number(Math.abs(value));
+    if (activeScoreStage === 0) {
+        return '<h4>What the model reads</h4><p>The two inputs below are the changed passage and the reporting definition, after removing explicit reporting identifiers. This is the passage that scored highest for the selected item.</p>';
+    }
+    if (activeScoreStage === 1) {
+        const previews = [['Change vector',score.query_preview],['Reporting field vector',score.field_preview]];
+        return `<h4>What MiniLM produces</h4><p>MiniLM turns each input into a normalized vector with <strong>${score.dimensions} dimensions</strong>. The first eight values from this run are shown below.</p>
+            <div class="embedding-preview">${previews.map(([label,values])=>`<div><b>${label}</b><div>${values.map(value=>`<span class="${value<0?'negative':''}">${signed(value)}</span>`).join('')}</div></div>`).join('')}</div>`;
+    }
+    if (activeScoreStage === 2) {
+        return `<h4>What the ranking head compares</h4><p>The head receives the change vector, the field vector, and the absolute difference between their corresponding dimensions. For this pair, cosine similarity is <strong>${number(score.cosine)}</strong> and the mean absolute difference is <strong>${number(score.mean_absolute_gap)}</strong>. The head uses the full vectors.</p>`;
+    }
+    const contributions = [
+        ['Change vector',score.query_contribution],['Field vector',score.field_contribution],
+        ['Absolute difference',score.gap_contribution],['Bias',score.bias],
+    ];
+    return `<h4>How the score is calculated</h4><p>The trained head adds four contributions and applies the sigmoid function to get a score between zero and one. Higher scores put a field earlier in this review queue. The scores have not been calibrated as probabilities.</p>
+        <dl class="score-contributions">${contributions.map(([label,value])=>`<div><dt>${label}</dt><dd>${signed(value)}</dd></div>`).join('')}</dl>
+        <p class="score-equation">Raw score <b>${number(score.logit)}</b><span> → </span><code>1 / (1 + e<sup>−raw score</sup>)</code><span> → </span><strong>${number(item.score)}</strong></p>`;
+}
+
+const rankedChanges = new Map();
+let rankingScope = 'all';
+let rankFocusCode = null;
+let reviewFocus = null;
+let selectRankedField = null;
+let selectGraphField = null;
+
+function selectRankSource(key) {
+    const change = state.analysis?.changes.find(row => row.key === key);
+    if (!change) return;
+    $('change-search').value = '';
+    $('change-schedule').value = '';
+    $('change-alignment').value = '';
+    $('change-semantic').value = '';
+    chooseChange(change);
+    filterChanges();
+    $('change-detail').scrollIntoView({block:'start',behavior:'smooth'});
+}
+
+async function refreshRanking() {
+    const analysis = state.analysis;
+    if (!analysis) return;
+    const change = state.change;
+    const selected = rankingScope === 'selected';
+    const info = $('ranking-scope-status');
+    if (!selected) {
+        info.textContent = analysis.model_unavailable
+            ? 'All schedules · model ranking unavailable.'
+            : 'All schedules · '+num(analysis.items.length)+' documented fields across matched instructions.';
+        renderRanking(analysis);
+        return;
+    }
+    if (!change) {
+        info.textContent = 'Select an instruction in the change list to rank related fields.';
+        renderRanking({items:[]});
+        return;
+    }
+    const section = change.after || change.before;
+    const label = section.schedule+' · '+(section.item||'Guidance');
+    const caution = change.alignment === 'matched_item' ? '' : ' The section match needs verification.';
+    info.textContent = 'Source: '+label+'.'+caution;
+    if ($('ranking-list').dataset.changeKey !== change.key) {
+        $('ranking-list').innerHTML = '';
+        $('rank-count').textContent = '';
+        $('ranking-reason').innerHTML = '<p class="muted">Ranking fields for the selected instruction…</p>';
+    }
+    try {
+        const result = await requestInstructionRanking(change);
+        if (state.analysis !== analysis || state.change?.key !== change.key || rankingScope !== 'selected') return;
+        info.textContent = 'Source: '+label+'. '+(result.model_unavailable
+            ? 'Model ranking unavailable.'
+            : (result.items.length===1 ? 'One documented field. Inspect its match below.' : num(result.items.length)+' documented fields to review.'))+caution;
+        renderRanking(result);
+    } catch (error) {
+        if (state.analysis === analysis && state.change?.key === change.key && rankingScope === 'selected') {
+            $('ranking-reason').textContent = error.message;
+        }
+    }
+}
+
+function requestInstructionRanking(change) {
+    const analysis = state.analysis;
+    if (!rankedChanges.has(change.key)) {
+        const request = post('/api/analyze-change',{mode:'versions',before:analysis.baseline,after:analysis.document,change_key:change.key});
+        rankedChanges.set(change.key,request);
+        const clear = () => {
+            if (rankedChanges.get(change.key) === request) rankedChanges.delete(change.key);
+        };
+        request.then(result => { if (result.model_unavailable) clear(); }, clear);
+    }
+    return rankedChanges.get(change.key);
+}
+
+function renderRanking(result) {
+    const host = $('ranking-list');
+    host.dataset.changeKey = result.change_key || '';
+    const items = result.items || [];
+    $('rank-count').textContent = items.length ? '· '+num(items.length)+(items.length===1?' field':' fields') : '';
+    host.innerHTML = items.map((item,index) =>
+        `<button type="button" data-ranked="${index}" aria-pressed="false">${items.length > 1 ? `<span class="rank-number">${item.rank}</span>` : ''}<span><b>${esc(item.id===item.codes[0] ? item.codes[0]+' · '+item.schedule+' '+item.item : item.schedule+' · '+item.item)}</b><small>${esc(item.title)}</small></span><span class="rank-value">${item.score.toFixed(3)}</span></button>`
+    ).join('');
+    let currentIndex = 0;
+    const select = (index, sync = false) => {
+        currentIndex = index;
+        const item = items[index];
+        host.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.ranked) === index));
+        renderScoreFlow(item);
+        const reason = $('ranking-reason');
+        if (!item) {
+            reason.textContent = result.message || 'No ranking was generated for this comparison.';
+            return;
+        }
+        if (sync && (result.change_key || item.passage?.key === state.change?.key)) {
+            rankFocusCode = item.codes[0];
+            selectGraphField?.(rankFocusCode);
+            reviewFocus = {...reviewFocus,type:'rank',code:rankFocusCode,item};
+            if (!$('assistant').hidden) renderChatContext();
+        }
+        const excerpt = (item.ranking_query || item.passage?.text || '').trim();
+        const definition = (item.ranking_definition || item.dictionary || item.title).trim();
+        reason.innerHTML = `<div class="rank-reason-heading"><div><span>${items.length > 1 ? `REVIEW ORDER ${num(item.rank)} / ${num(items.length)}` : 'DOCUMENTED FIELD'}</span><h3>${esc(item.title)}</h3></div><strong>${item.score.toFixed(3)}<small>Relevance score</small></strong></div>
+            <p>The learned head gave this item its highest score against <strong>${esc(item.passage?.label || 'the passage below')}</strong>. The score measures how closely the wording matches the field definition. The reporting impact depends on applicability and your calculation rules.</p>
+            ${item.passage?.key?`<button type="button" id="ranking-change-link" class="button text small">View this instruction change →</button>`:''}
+            <section class="score-stage-content">${scoreStageDetail(item)}</section>
+            <div class="rank-evidence-pair"><section><h4>Highest-scoring change passage</h4><p>${esc(excerpt)}</p>
+            ${item.passage?.document?`<button type="button" id="ranking-source" class="button secondary small">Open source PDF ↗</button>`:''}</section>
+            <section><h4>Reporting definition compared</h4><p>${esc(definition)}</p><a id="ranking-field" class="button secondary small">Open in Knowledge graph →</a></section></div>
+            <div class="rank-terms"><b>Shared wording</b>${item.shared_terms?.length?item.shared_terms.map(term=>`<span>${esc(term)}</span>`).join(''):'<small>No shared keyword tokens in this pair.</small>'}</div>
+            <p class="rank-footnote">Shared terms help you compare the texts. The transformer uses contextual embeddings and does not assign its score by counting these words.</p>`;
+        if ($('ranking-change-link')) $('ranking-change-link').onclick = () => selectRankSource(item.passage.key);
+        if ($('ranking-source')) $('ranking-source').onclick = async () => {
+            const passage = item.passage;
+            const highlight = passage.key && passage.side ? {before:result.baseline,after:result.document,key:passage.key,side:passage.side} : null;
+            let page = passage.page;
+            if (highlight) {
+                const button = $('ranking-source');
+                button.disabled = true;
+                try {
+                    const detail = await api('/api/compare/section?' + new URLSearchParams(highlight));
+                    const pages = detail.highlight_pages[passage.side];
+                    if (pages.length) page = pages.reduce((best, candidate) => candidate.words > best.words ? candidate : best).page;
+                } catch { /* The original section page remains available. */ }
+                finally {button.disabled = false;}
+                if ($('ranking-source') !== button) return;
+            }
+            openPdf(passage.document, page, passage.label, highlight);
+        };
+        $('ranking-field').href = fieldGraphUrl(item.codes[0]);
+    };
+    host.querySelectorAll('button').forEach(button => button.onclick = () => select(Number(button.dataset.ranked), true));
+    selectRankedField = code => {
+        const index = items.findIndex(item => item.codes.includes(code) && (result.change_key || item.passage?.key === state.change?.key));
+        if (index !== -1) select(index);
+    };
+    if (result.change_key && rankFocusCode) {
+        currentIndex = Math.max(0, items.findIndex(item => item.codes.includes(rankFocusCode)));
+    }
+    const stages = [...document.querySelectorAll('[data-score-stage]')];
+    const activate = index => {
+        activeScoreStage = index;
+        stages.forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.scoreStage) === index));
+        select(currentIndex);
+    };
+    stages.forEach(button => button.onclick = () => {
+        const stage = Number(button.dataset.scoreStage);
+        activate(stage);
+        const item = items[currentIndex];
+        if (result.change_key && item) {
+            reviewFocus = {...reviewFocus,type:'rank',code:item.codes[0],item};
+            if (!$('assistant').hidden) renderChatContext();
+        }
+    });
+    activate(3);
+}
+
+function filterChanges(){const q=$('change-search').value.toLowerCase(),schedule=$('change-schedule').value,alignment=$('change-alignment').value,category=$('change-semantic').value,rows=(state.analysis?.changes||[]).filter(c=>c.wording_changed).filter(c=>{const s=c.after||c.before;return(!schedule||s.schedule===schedule)&&(!alignment||c.alignment===alignment)&&(!category||c.semantic_change?.category===category)&&(!q||[c.key,s.title,s.text].join(' ').toLowerCase().includes(q));});rows.sort((a,b)=>{const left=a.after||a.before,right=b.after||b.before;return left.schedule.localeCompare(right.schedule)||String(left.item||'').localeCompare(String(right.item||''),undefined,{numeric:true});});$('change-count').textContent=rows.length+' matching changes';$('change-list').innerHTML=rows.map((c,index)=>{const s=c.after||c.before;return `<button data-change="${index}" data-change-key="${esc(c.key)}" aria-pressed="${c.key===state.change?.key}" class="change-row ${c.key===state.change?.key?'active':''}"><span class="change-row-title">${esc(s.schedule+' · '+(s.item||'Guidance'))}</span><span class="change-caption">${esc(s.title||'Instruction wording').slice(0,85)}</span><span class="change-tags"><span class="change-category">${esc(c.semantic_change?.label||'Unclassified wording change')}</span><span class="quality ${c.alignment==='matched_item'?'':'needs-review'}">${c.alignment==='matched_item'?'Matched item':'Check item match'}</span></span></button>`;}).join('');$('change-list').querySelectorAll('button').forEach(b=>b.onclick=()=>chooseChange(rows[Number(b.dataset.change)]));const current=rows.find(c=>c.key===state.change?.key)||rows.find(row=>row.alignment==='matched_item')||rows[0];if(current){if(current.key!==state.change?.key)chooseChange(current,Boolean(schedule));}else{state.change=null;state.requests.change++;refreshRanking();$('change-detail').innerHTML='<div class="empty">No wording differences match these filters.</div>';}}
+function modelFlow(section) {
+    return `<section class="field-graph documented-graph" aria-label="Documented instruction-to-field links">
+        <header><div><span class="graph-kicker">SOURCE EVIDENCE</span><h3>Reporting fields linked to this instruction</h3></div></header>
+        <div class="documented-flow">
+            <div class="field-graph-origin"><small>INSTRUCTION</small><b>${esc(section.schedule)} · ${esc(section.item||'Guidance')}</b></div>
+            <div class="documented-connector" aria-hidden="true"></div>
+            <div id="graph-direct-nodes" class="field-graph-targets">Looking up fields on the form and in the instructions…</div>
+        </div>
+        <article id="graph-reason" class="graph-reason" aria-live="polite"></article>
+    </section>`;
+}
+
+async function showModelCandidates(change, token) {
+    const scope = {...state.context};
+    const host = $('graph-direct-nodes');
+    const reasonHost = $('graph-reason');
+    try {
+        const ranked = await requestInstructionRanking(change);
+        if (token !== state.requests.change) return;
+        const ranks = new Map((ranked.items || []).map(item => [item.id,item]));
+        const fields = new Map((ranked.field_graph?.items || []).map(link => {
+            const entry = state.dictionary?.items.find(item => item.code === link.code);
+            const proof = link.references[0];
+            return [link.code,{proof,label:entry?.label||ranks.get(link.code)?.title||link.code}];
+        }));
+        host.innerHTML = [...fields].map(([code, field]) => {
+            const segments = field.label.split(';');
+            const caption = segments.length > 1 ? segments.slice(1).join(' · ') : field.label;
+            return `<button type="button" data-field-node="${esc(code)}" title="${esc(field.label)}" aria-pressed="false"><b>${esc(code)}</b><small>${esc(caption)}</small></button>`;
+        }).join('');
+        function selectField(code, synchronize, automatic = false) {
+            const field = fields.get(code);
+            if (!field) return;
+            const rank = ranks.get(code);
+            const proof = field.proof;
+            const sourceType = proof.kind === 'form' ? 'Reporting form' : 'Instructions';
+            const reason = proof.kind === 'form'
+                ? `The reporting form prints ${code} in Schedule ${proof.schedule}, item ${proof.item}.`
+                : `Schedule ${proof.schedule}, item ${proof.item} explicitly names ${code} in the instructions.`;
+            host.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', button.dataset.fieldNode===code));
+            if (!automatic) {
+                rankFocusCode = code;
+                reviewFocus = {code,type:synchronize?'field':'rank',item:rank,label:sourceType,proof,reason};
+            }
+            reasonHost.innerHTML = `<div class="graph-reason-heading"><div><small>${sourceType} · PDF p. ${proof.page}</small><h4>${esc(code)} <span>${esc(field.label)}</span></h4></div>
+                ${rank?`<span class="graph-score">Rank ${rank.rank} · ${rank.score.toFixed(4)}</span>`:''}</div>
+                <p>${esc(reason)} ${rank?'The model uses the changed wording to prioritize review of this field.':''}</p>
+                <div class="graph-reason-actions"><button id="graph-source" class="button secondary small">Open source PDF ↗</button>
+                ${rank?'<button id="graph-score-link" class="button primary small">Inspect relevance score ↓</button>':''}
+                <a id="graph-field" class="button text small">Open in Knowledge graph →</a></div>`;
+            $('graph-source').onclick = () => openPdf(proof.document,proof.page,code+' · '+sourceType);
+            $('graph-field').href = fieldGraphUrl(code);
+            if (rank) $('graph-score-link').onclick = async () => {
+                rankFocusCode = code;
+                rankingScope = 'selected';
+                await refreshRanking();
+                selectRankedField?.(code);
+                $('ranking-explorer').scrollIntoView({block:'start',behavior:'smooth'});
+            };
+            if (synchronize) selectRankedField?.(code);
+            if (!$('assistant').hidden) renderChatContext();
+        }
+        selectGraphField = code => selectField(code, false);
+        host.querySelectorAll('button').forEach(button => button.onclick = () => selectField(button.dataset.fieldNode, true));
+        const first = fields.has(rankFocusCode) ? rankFocusCode : fields.keys().next().value;
+        if (first) selectField(first, false, true);
+        else host.textContent = 'No reporting field is printed for this item or explicitly named in its instructions.';
+    } catch (error) {
+        if (token === state.requests.change) host.textContent = error.message;
+    }
+}
+function openAssistant(open = true) {
+    $('assistant').hidden = !open;
+    $('assistant-launch').setAttribute('aria-expanded', open);
+    if (open) {
+        renderChatContext();
+        $('chat-question').focus();
+    } else {
+        $('assistant-launch').focus();
+    }
+}
+function changedWording(runs) {
+    const changed = runs.flatMap((run, index) => run.changed ? [index] : []);
+    if (!changed.length) return '<p class="muted">No changed wording on this side.</p>';
+    const shown = new Set(changed.slice(0, 5).flatMap(index => [index - 1, index, index + 1]));
+    let previous = -1;
+    return runs.map((run, index) => {
+        if (!shown.has(index)) return '';
+        const words = run.text.split(/\s+/);
+        const excerpt = run.changed ? words.slice(0, 80) : shown.has(index + 1) && runs[index + 1]?.changed ? words.slice(-22) : words.slice(0, 22);
+        const prefix = (index > previous + 1 || words.length > excerpt.length && excerpt[0] !== words[0]) ? '… ' : '';
+        const suffix = words.length > excerpt.length && excerpt.at(-1) !== words.at(-1) ? ' …' : '';
+        previous = index;
+        return prefix + (run.changed ? '<mark>' + esc(excerpt.join(' ')) + '</mark>' : esc(excerpt.join(' '))) + suffix;
+    }).filter(Boolean).join(' ');
+}
+
+function semanticAssessment(change) {
+    const decision = change.semantic_change;
+    if (!decision) return '';
+    const pair = decision.evidence;
+    return `<section class="semantic-assessment ${decision.category==='review'?'uncertain':''}" aria-label="Model assessment of instruction change">
+        <header><div><small>SEMANTIC CHANGE CLASSIFIER</small><h3>${esc(decision.label)}</h3></div><span>MiniLM · paired instructions</span></header>
+        <p>${esc(decision.reason)}</p>
+        ${pair?`<div class="semantic-evidence">${pair.removed?`<div><small>Removed wording</small><p>${esc(pair.removed)}</p></div>`:''}${pair.added?`<div><small>Added wording</small><p>${esc(pair.added)}</p></div>`:''}</div>`:''}
+        <p class="semantic-note">${decision.baseline_label?`Wording baseline: ${esc(decision.baseline_label)}. `:''}Verify the original wording below before deciding whether reporting treatment changes.</p>
+    </section>`;
+}
+
+async function chooseChange(change, focusRanking = true) {
+    state.change = change;
+    rankFocusCode = null;
+    reviewFocus = null;
+    selectRankedField = null;
+    selectGraphField = null;
+    rankingScope = focusRanking ? 'selected' : 'all';
+    refreshRanking();
+    const token = ++state.requests.change;
+    const section = change.after || change.before;
+    state.context = {schedule:section.schedule,item:section.item,part:section.part||'',key:change.key,title:section.title,origin:'Selected instruction change'};
+    const itemLabel = section.schedule+' · '+(section.item||'Guidance');
+    $('change-list').querySelectorAll('.change-row').forEach(row => {
+        const active = row.dataset.changeKey === change.key;
+        row.classList.toggle('active', active);
+        row.setAttribute('aria-pressed', active);
+    });
+    renderContext();
+    if (!$('assistant').hidden) renderChatContext();
+    const host = $('change-detail');
+    host.innerHTML = '<div class="empty">Loading changed wording and source references…</div>';
+    try {
+        const p = params();
+        const detail = await api('/api/compare/section?'+new URLSearchParams({before:p.baseline,after:p.document,key:change.key}));
+        if (token !== state.requests.change) return;
+        const sourceCards = ['before','after'].map(side => {
+            const source = detail[side], doc = detail[side+'_document'];
+            const page = detail.highlight_pages[side][0]?.page || source?.page;
+            return `<section class="wording-card ${side}"><header><div><h3>${side==='before'?'Previous wording':'Current wording'}</h3><span>${esc(reportDate.format(new Date(doc.version+'T00:00:00Z')))}</span></div>${page?`<button class="button secondary small" data-open-source="${side}" data-source-page="${page}">PDF p. ${page} ↗</button>`:''}</header><div class="wording-excerpt">${source?changedWording(detail.diff[side]):'<p class="muted">No matched section in this version.</p>'}</div></section>`;
+        }).join('');
+        host.innerHTML = `<div class="review-inspector-heading"><div><span class="inspector-identity">${esc(itemLabel)}</span><h2>${esc(section.title||'Instruction wording')}</h2></div><span class="review-state ${change.alignment==='matched_item'?'':'attention'}">${change.alignment==='matched_item'?'Item matched':'Verify section match'}</span></div>
+            ${change.alignment==='matched_item'?'':`<p class="review-caution">${esc(change.alignment_note||'Check the original headings before relying on the comparison.')}</p>`}
+            ${semanticAssessment(change)}<div class="wording-diff">${sourceCards}</div>${modelFlow(section)}`;
+        host.querySelectorAll('[data-open-source]').forEach(button => {
+            button.onclick = () => {
+                const side = button.dataset.openSource;
+                openPdf(detail[side+'_document'].id, Number(button.dataset.sourcePage), itemLabel, {before:p.baseline,after:p.document,key:change.key,side});
+            };
+        });
+        showModelCandidates(change, token);
+    } catch (error) {
+        if (token === state.requests.change) host.innerHTML = `<div class="empty error">${esc(error.message)}</div>`;
+    }
+}
 function contextMatch(entry){const c=state.context;if(!c)return true;return c.codes?.includes(entry.code)||entry.schedule===c.schedule&&entry.item===c.item||entry.references.some(r=>r.schedule===c.schedule&&r.item===c.item&&(!c.part||r.part===c.part));}
-async function handoff(context,code,page='impact'){state.context={...context,...(code?{codes:[...new Set([code,...(context.codes||[])])]}:{})};$('dictionary-scope').value='selected';$('dictionary-search').value='';if($('impact-search'))$('impact-search').value='';$('dictionary-schedule').value='';renderContext();renderDictionaryList();go(page);const entries=state.dictionary.items.filter(contextMatch),pick=state.dictionary.items.find(e=>e.code===code)||entries.find(e=>e.mapped)||entries[0];if(pick)await selectCode(pick.code);else{state.entry=null;state.code=null;$('entry-workspace').hidden=true;$('dictionary-empty').hidden=false;$('dictionary-empty').innerHTML='<h2>No exact MDRM association resolved</h2><p>Inspect the instruction heading and explicit form references. Choose “All reporting identifiers” to investigate; no unrelated calculation has been substituted.</p>';}}
-function renderContext(){const c=state.context,p=params(),before=state.documents.find(d=>d.id===p.baseline),after=state.documents.find(d=>d.id===p.document);$('investigation-context').innerHTML=`<div class="context-source"><span class="context-dot"></span><div><small>${esc(c?.origin||'REPORT-WIDE DICTIONARY')}</small><b>${esc(c?c.schedule+' · '+(c.item||'Guidance'):(state.code?'Investigating '+state.code+' · sample dictionary':'Select an MDRM to trace its reporting path'))}</b></div></div><span class="context-version">${esc(before?.version||'No baseline')} <span>→</span> ${esc(after?.version||'')}</span><span class="context-state">${state.analysis?'Comparison connected':'Sample dictionary exploration'}</span>`;}
-function renderDictionaryList(){if(!state.dictionary)return;const q=$('dictionary-search').value.toLowerCase(),scope=$('dictionary-scope').value,schedule=$('dictionary-schedule').value,rows=state.dictionary.items.filter(e=>(!schedule||e.schedule===schedule)&&(!q||[e.code,e.schedule,e.item,e.label].join(' ').toLowerCase().includes(q))&&(scope!=='selected'||contextMatch(e))&&(scope!=='configured'||e.mapped)&&(scope!=='generated'||!e.mapped)&&(scope!=='affected'||state.analysis?.mdrm_impacts?.items.some(r=>r.code===e.code))&&(scope!=='unchanged'||state.analysis&&!state.analysis.mdrm_impacts?.items.some(r=>r.code===e.code)));const listHtml=rows.slice(0,100).map(e=>`<button data-code="${esc(e.code)}" class="dictionary-row ${state.code===e.code?'active':''}"><span><b>${esc(e.code)}</b><span class="dictionary-kind ${e.mapped?'configured':''}">${e.code==='BHDM1766'?'Mapped':e.mapped?'Loan source':'Staging'}</span></span><small>${esc(e.schedule+' · '+(e.item||'Item unresolved'))}</small><span class="dictionary-label">${esc(e.label).slice(0,95)}</span></button>`).join('')+(rows.length>100?`<p class="list-note">Showing 100 of ${num(rows.length)}. Refine the search.</p>`:rows.length?'':'<p class="list-note">No matching identifiers. Change the scope or search.</p>');$('dictionary-count').textContent=num(rows.length);$('impact-count').textContent=num(rows.length);$('dictionary-list').innerHTML=listHtml;$('impact-list').innerHTML=listHtml;document.querySelectorAll('#dictionary-list [data-code], #impact-list [data-code]').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));}
-async function selectCode(code){state.code=code;state.opened=[];renderContext();const token=++state.requests.entry;renderDictionaryList();$('dictionary-empty').hidden=false;$('dictionary-brief').hidden=true;$('dictionary-empty').textContent='Loading the definition and instruction references…';$('impact-empty').hidden=false;$('impact-empty').textContent='Loading the variance path…';$('entry-workspace').hidden=true;try{const entry=await api(dictionaryURL(code));if(token!==state.requests.entry)return;state.entry=entry;renderEntry();}catch(error){if(token===state.requests.entry)$('dictionary-empty').innerHTML=`<p class="error">${esc(error.message)}</p>`;}}
-function renderDictionaryBrief(){const d=state.entry,e=d.entry,def=e.definition,refs=deduplicateEvidence(e.references||[]).filter(r=>r.highlight_count>0);$('dictionary-brief').innerHTML=`<div class="entry-title"><div><span class="eyebrow">${esc(e.schedule+' · item '+(e.item||'not resolved'))}</span><h2>${esc(e.code)} <span>${esc(e.label)}</span></h2></div><button id="open-impact" class="button secondary small">See why the amount moved →</button></div>${def?`<section class="mdrm-definition"><span class="eyebrow">OFFICIAL MDRM DEFINITION</span><h3>${esc(def.name)}</h3><p>${esc(def.excerpt)}</p><div><span>Reporting form: ${esc(def.form||'FR Y-9C')}</span><span>Metadata validity: ${esc(def.start||'')} → ${def.end?.startsWith('9999')?'open ended':esc(def.end||'')}</span></div></section>`:'<p class="muted">No official MDRM excerpt is stored for this code.</p>'}${refs.length?'<h3>Where this code is described</h3>':''}<div class="evidence-cards">${refs.slice(0,8).map((r,index)=>`<button class="evidence-card" data-brief-pdf="${index}"><span class="evidence-method ${r.method==='explicit_pdf'?'explicit':''}">${r.method==='explicit_pdf'?'PRINTED IN THE PDF':r.method==='published_edit_target'?'VALIDATION EDIT':'LINE DICTIONARY'}</span><b>${esc(r.schedule+' · '+(r.item||'General'))}</b><p>${esc(r.title||'')}</p><span>${esc(r.version||'')} · PDF ${r.page} ↗</span></button>`).join('')||''}</div><p class="muted">This page is the definition. Sample amounts and the rule that moves them are on Impact, and they are not part of the official definition.</p>`;$('open-impact').onclick=()=>go('impact');$('dictionary-brief').querySelectorAll('[data-brief-pdf]').forEach(b=>b.onclick=()=>{const r=refs[Number(b.dataset.briefPdf)];openPdf(r.document,r.page,e.code+' · '+r.schedule+' '+r.item,evidenceHighlight(e,r));});}
-function renderEntry(){const d=state.entry;if(!d)return;$('dictionary-empty').hidden=true;$('dictionary-brief').hidden=false;$('impact-empty').hidden=true;$('entry-workspace').hidden=false;renderDictionaryBrief();$('entry-heading').innerHTML=`<div class="entry-title"><div><span class="eyebrow">${esc(d.entry.schedule+' / '+(d.entry.item||'ITEM ASSOCIATION UNRESOLVED'))}</span><h2>${esc(d.entry.code)} <span>${esc(d.entry.label)}</span></h2></div><button id="export-dictionary" class="button secondary small">Export dictionary ↓</button></div><div class="requirement-status">${state.analysis?(state.analysis.mdrm_impacts?.items.some(r=>r.code===d.entry.code)?'◉ Linked to changed requirement context · verify substantive impact':(state.analysis.mdrm_impacts?.scope_candidates?.some(r=>r.code===d.entry.code)?'○ Schedule/guidance context only · no changed line-item requirement linked':'○ No changed line-item requirement linked · sample scenario differences are independent')):'○ Run change review to connect this dictionary entry to version evidence'}</div><div class="sample-notice"><span class="sample-label">${d.entry.mapped?'CONFIGURED SAMPLE MAPPING':'GENERATED STAGING CONTRACT'}</span><p>${esc(d.note)}</p></div>`;$('export-dictionary').onclick=()=>download(d,d.entry.code+'-dictionary.json');renderResultMetrics();renderLineage();renderPublishedRelations();renderLogic();renderRecords();renderEvidence();renderCypher();selectView(state.view);loadImpactFlow();}
-function renderResultMetrics(){const d=state.entry;if(!d)return;const r=d.result,top=state.direction==='top';$('bottom-up').classList.toggle('active',!top);$('top-down').classList.toggle('active',top);$('result-metrics').innerHTML=`<div class="calculation-scope"><b>What do these amounts compare?</b><p>The same sample source records are calculated twice: once using the existing sample logic, then using the test logic. The difference is caused by those rule settings. These are not amounts extracted from the older and newer PDFs.</p>${!d.entry.mapped?'<p><b>Illustrative example:</b> this MDRM uses generated eligibility flags. No real implementation change has been established.</p>':''}</div>`+[['Existing sample logic',num(r.baseline),'Reference calculation'],['Test sample logic',num(r.proposed),'What-if calculation'],['Calculated difference',sign(r.delta),'Test total minus reference total · '+d.units]].map(([label,value,note])=>`<div><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');}
-function lineageNode(kind,title,subtitle,extra=''){return `<button class="lineage-node ${kind==='rule'?'rule-node':''} ${extra}" data-node-kind="${kind}"><span class="node-type">${{report:'REPORT',item:'REQUIREMENT',mdrm:'OUTPUT',rule:'TRANSFORMATION',column:'FIELDS',table:'TABLE',source:'SOURCE FILE'}[kind]}</span><strong>${esc(title)}</strong><small>${esc(subtitle)}</small><span class="node-open">↗</span></button>`;}
+function fieldGraphUrl(code) {
+    return '/reports/fr-y9c/graph?' + new URLSearchParams({document:params().document,focus:code});
+}
+function renderContext(){const c=state.context,p=params(),before=state.documents.find(d=>d.id===p.baseline),after=state.documents.find(d=>d.id===p.document);$('investigation-context').innerHTML=`<div class="context-source"><span class="context-dot"></span><div><small>${esc(c?.origin||'FR Y-9C reporting')}</small><b>${esc(c?c.schedule+' · '+(c.item||'Guidance'):(state.code?'Selected field: '+state.code:'Select an MDRM to view its definition'))}</b></div></div><span class="context-version">${esc(before?.version||'No baseline')} <span>→</span> ${esc(after?.version||'')}</span><span class="context-state">${state.analysis?'Instructions compared':'Reporting fields'}</span>`;}
+function renderDictionaryList(){if(!state.dictionary)return;const q=$('dictionary-search').value.toLowerCase(),scope=$('dictionary-scope').value,schedule=$('dictionary-schedule').value,rows=state.dictionary.items.filter(e=>(!schedule||e.schedule===schedule)&&(!q||[e.code,e.schedule,e.item,e.label].join(' ').toLowerCase().includes(q))&&(scope!=='selected'||contextMatch(e))&&(scope!=='affected'||state.analysis?.mdrm_impacts?.items.some(r=>r.code===e.code)));const listHtml=rows.slice(0,100).map(e=>`<button data-code="${esc(e.code)}" class="dictionary-row ${state.code===e.code?'active':''}"><span><b>${esc(e.code)}</b></span><small>${esc(e.schedule+' · '+(e.item||'Item unresolved'))}</small><span class="dictionary-label">${esc(e.label).slice(0,95)}</span></button>`).join('')+(rows.length>100?`<p class="list-note">Showing 100 of ${num(rows.length)}. Refine the search.</p>`:rows.length?'':'<p class="list-note">No matching identifiers. Change the scope or search.</p>');$('dictionary-count').textContent=num(rows.length);$('dictionary-list').innerHTML=listHtml;document.querySelectorAll('#dictionary-list [data-code]').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));}
+function selectCode(code) {
+    const entry = state.dictionary?.items.find(item => item.code === code);
+    if (!entry) return;
+    state.code = code;
+    state.entry = {entry};
+    renderContext();
+    renderDictionaryList();
+    $('dictionary-empty').hidden = true;
+    $('dictionary-brief').hidden = false;
+    renderDictionaryBrief();
+    if (!$('assistant').hidden) renderChatContext();
+}
+function renderDictionaryBrief() {
+    const {entry} = state.entry;
+    const definition = entry.definition;
+    const references = deduplicateEvidence(entry.references || []);
+    const main = ['form','instructions'].map(kind =>
+        references.find(ref => ref.kind===kind && ref.item===entry.item) ||
+        references.find(ref => ref.kind===kind)
+    ).filter(Boolean);
+    const code = entry.code;
+    $('dictionary-brief').innerHTML = `<div class="field-overview-heading"><div><p>${esc(entry.schedule)}${entry.item?` · Item ${esc(entry.item)}`:''}</p>
+        <h2>${esc(definition?.name||entry.label)}</h2></div><span class="field-code">${esc(code)}</span></div>
+        <section class="field-definition"><h3>What it reports</h3><p>${esc(definition?.excerpt||'A definition excerpt is unavailable. Check the original source for the applicable wording.')}</p></section>
+        ${main.length?`<div class="field-source-links">${main.map((ref,index)=>`<button type="button" class="button secondary small" data-brief-pdf="${index}">${ref.kind==='form'?'Reporting form':'Instructions'} · PDF p. ${ref.page} ↗</button>`).join('')}</div>`:''}`;
+    $('dictionary-brief').querySelectorAll('[data-brief-pdf]').forEach(button => button.onclick = () => {
+        const ref = main[Number(button.dataset.briefPdf)];
+        openPdf(ref.document, ref.page, code+' · '+ref.schedule+' '+ref.item, evidenceHighlight(entry,ref));
+    });
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'button secondary small';
+    action.textContent = 'Export field and sources ↓';
+    const feedback = document.createElement('span');
+    feedback.setAttribute('role','status');
+    action.onclick = () => exportExcel(action,feedback,'field',{entry},code+'-reporting-field.xlsx');
+    $('dictionary-brief').append(action,feedback);
+}
 function printedItem(item){return String(item||'').replace(/\.([a-z0-9]+)/gi,'($1)');}
 function evidenceHighlight(entry,ref){if(ref.highlight_spec)return ref.highlight_spec;const code=entry.code||'',suffix=code.replace(/^[A-Z]{4}/,''),item=printedItem(ref.item||entry.item||'');if(ref.kind==='form')return {mark:[suffix,code].filter(Boolean).join(',')};if(ref.method==='published_edit_target'||!item)return {mark:code};return {phrase:'Line Item '+item};}
-function openDescribed(code,item,prefer){const entry=state.dictionary?.items.find(e=>e.code===code)||state.entry?.entry;if(!entry)return;const refs=entry.references||[],ref=refs.find(r=>r.item===item&&(prefer?r.kind===prefer:r.kind==='instructions'))||refs.find(r=>r.item===item)||refs[0];if(!ref)return;openPdf(ref.document,ref.page,code+' · '+(item||ref.item||''),evidenceHighlight({code,...entry},ref));}
-function applyAudience(){const business=state.direction==='top';document.querySelectorAll('[data-view="logic"],[data-view="records"]').forEach(el=>{el.hidden=false;});if(business&&(state.view==='logic'||state.view==='records'))state.view='lineage';}
-function recordExplanation(row){const tests=row.predicate_evaluations;if(!tests)return row.classification_reason||'Inspect the CASE predicates and source values.';const failed=side=>tests[side].filter(t=>!t.pass).map(t=>`${t.field}: ${pretty(t.actual)} does not satisfy ${pretty(t.expected)}`);if(!row.baseline_included&&row.proposed_included)return 'Newly included. Existing logic failed '+failed('baseline').join('; ')+'. Test logic passes all predicates.';if(row.baseline_included&&!row.proposed_included)return 'Removed. Test logic failed '+failed('proposed').join('; ')+'.';if(row.proposed_included)return 'Included in both scenarios; contribution is unchanged.';return 'Excluded in both scenarios. Test logic failed '+failed('proposed').join('; ')+'.';}
-function variancePath(d,business){const r=d.result,changed=r.records.filter(row=>row.delta!==0).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));return `<div class="variance-explained"><p><b>Sample scenario only.</b> These numbers come from the displayed inputs and CASE rules, not automatically from the instruction wording change.</p><div class="variance-equation"><span>Existing total <b>${num(r.baseline)}</b></span>${changed.map(row=>`<span>${row.delta>=0?'+':'−'} <b>${num(Math.abs(row.delta))}</b><small>${esc(row.record_id)}</small></span>`).join('')}<span>= Test total <b>${num(r.proposed)}</b></span></div><p>All amounts in ${esc(d.units)}. ${r.records.length-changed.length} other records have no contribution change.</p>${changed.map(row=>`<article class="variance-driver"><h3>${esc(row.record_id)} · ${sign(row.delta)}</h3><p>${esc(recordExplanation(row))}</p><small>${esc(row._table)} · contribution ${num(row.baseline)} → ${num(row.proposed)}</small></article>`).join('')||'<p>No record contributions changed between these scenarios.</p>'}<button id="open-full-case" class="button secondary small">Inspect predicates and SQL →</button></div>`;}
-function renderLineage(){const d=state.entry;if(!d)return;applyAudience();const business=state.direction==='top';$('lineage-title').textContent=business?'Reconcile the sample movement':'Inspect the executed sample calculation';$('lineage-narrative').innerHTML='';$('lineage-graph').innerHTML=variancePath(d,business);$('change-footprint').hidden=true;$('published-relations').hidden=false;renderImpactBrief();renderKnowledgeNetwork();const neoPanel=document.querySelector('#lineage-view .neo4j-panel');if(neoPanel)neoPanel.hidden=false;$('lineage-graph').querySelectorAll('[data-open-part]').forEach(button=>button.onclick=()=>{const code=button.dataset.openPart;state.opened=state.opened.includes(code)?state.opened.filter(v=>v!==code):[...state.opened,code];renderLineage();});$('lineage-graph').querySelectorAll('[data-show-line]').forEach(button=>button.onclick=()=>openDescribed(button.dataset.showLine,button.dataset.showItem,'instructions'));$('lineage-graph').querySelectorAll('[data-show-code]').forEach(button=>button.onclick=()=>openDescribed(button.dataset.showCode,button.dataset.showItem,'form'));const full=$('open-full-case');if(full)full.onclick=()=>selectView('logic');$('node-inspector').innerHTML='';}
-function inspector(title,body,action){$('node-inspector').innerHTML=`<div class="node-inspector"><span class="eyebrow">LINEAGE INSPECTOR</span><h3>${esc(title)}</h3>${body}${action||''}</div>`;}
-function inspectNode(kind){const d=state.entry;if(kind==='rule'){selectView('logic');return;}if(kind==='report'||kind==='item'){selectView('evidence');return;}inspector(d.entry.code,`<p>${esc(d.entry.label)}. Output = SUM of CASE-qualified source contributions, in ${esc(d.units)}.</p><p><b>Reconciliation:</b> ${num(d.result.baseline)} + ${sign(d.result.delta)} = ${num(d.result.proposed)}.</p>`,`<button id="inspect-records" class="button secondary small">Inspect contributing records →</button>`);$('inspect-records').onclick=()=>selectView('records');}
-function inspectSource(index){const source=state.entry.sources[index];inspector(source.table,`<p>${esc(source.label)} · ${esc(source.format)} · ${source.row_count} rows.</p><p>File: <code>${esc(source.filename||source.path)}</code></p><p class="hash">SHA-256 ${esc(source.sha256)}</p><p>This table supplies ${state.entry.columns.filter(c=>c.role==='measure'||c.role==='predicate').length} calculation fields to ${esc(state.entry.code)}.</p>`,`<button id="inspect-source-rows" class="button secondary small">View source records →</button>`);$('inspect-source-rows').onclick=()=>selectView('records');}
-function inspectField(name,index){const d=state.entry,col=d.columns.find(c=>c.name===name),source=d.sources[index],predicates=d.changes.filter(c=>c.field.split(', ').includes(name)),shared=d.entry.mapped?state.dictionary.items.filter(e=>e.mapped&&(e.mapping?.measure===name||name in (e.mapping?.filters||{})||d.changes.some(c=>c.label!=='MDRM-specific applicability'&&c.field.split(', ').includes(name)))):state.dictionary.items.filter(e=>!e.mapped);inspector(source.table+'.'+name,`<div class="field-metadata"><span>${esc(col.type.toUpperCase())}</span><span>${esc(col.role.toUpperCase())}</span></div><p>${esc(col.description)}</p>${predicates.map(c=>`<p><b>${esc(c.label)}:</b> ${esc(pretty(c.before))} → <b>${esc(pretty(c.after))}</b></p>`).join('')}<p><b>Dependent sample outputs:</b> ${shared.slice(0,8).map(e=>esc(e.code)).join(', ')}${shared.length>8?' · '+num(shared.length)+' total':''}.</p><p class="muted">A field dependency identifies outputs to retest; it does not mean every output’s value will change.</p>`);}
-function sqlLines(text,other){const others=new Set(other.split('\n').map(l=>l.trim()));return text.split('\n').map(line=>{const painted=esc(line).replace(/\b(BH[A-Z0-9]{6})\b/g,'<mark class="mdrm-token">$1</mark>');return `<span class="sql-line ${others.has(line.trim())?'':'line-changed'}">${painted||' '}</span>`;}).join('');}
-function renderLogic(){const d=state.entry;$('case-logic').innerHTML=`<div class="card"><div class="section-heading"><div><span class="eyebrow">EXECUTABLE DATA DICTIONARY</span><h2>How the sample amount is calculated</h2></div><span class="legend"><i></i> Changed condition</span></div><p>For each source record, test the conditions below. If every condition passes, contribute its amount; otherwise contribute zero. SUM adds those contributions to produce the sample MDRM total.</p><div class="predicate-summary">${d.changes.map(c=>`<div><b>${esc(c.label)}</b><span>Existing: ${esc(ruleDescription(c.before))}</span><span>Test: ${esc(ruleDescription(c.after))}</span><small>${c.changed?'Changed between sample scenarios':'Unchanged control'}</small></div>`).join('')}</div>${!d.entry.mapped?'<p class="sample-notice">Generated example: baseline_eligible and candidate_eligible are supplied illustrative decisions. This contract demonstrates aggregation; it does not implement the real regulatory classification.</p>':''}<details class="sql-detail"><summary>View executable SQL · existing and test logic</summary><div class="case-pair">${['baseline','proposed'].map(side=>{const other=side==='baseline'?'proposed':'baseline';return `<section><div class="case-title"><b>${side==='baseline'?'Existing sample logic':'Test sample logic'}</b><span>${num(d.result[side])} ${esc(d.units)}</span></div><pre class="case-code">${sqlLines(d.rules[side].sql,d.rules[other].sql)}</pre></section>`;}).join('')}</div></details><div class="logic-contract"><b>Physical table notation</b><span>Warehouse dots are represented by <code>__</code> in the executable SQLite example; table names in lineage retain their source-system notation.</span></div><div class="logic-checks">${d.checks.map(c=>`<span>${c.pass?'✓':'!'} ${esc(c.name)}</span>`).join('')}</div></div>`;$('proposal-help').textContent=d.entry.mapped?'The local model reviews cited instruction evidence and proposes inclusion categories/source scope. The application validates and executes the candidate, then updates this CASE diff and the lineage. Shared sample rules affect all three loan MDRMs.':'This is a generated staging contract, not a verified classification rule. Local rule proposals currently require configured loan-source mappings. Inspect the eligibility fields and PDF evidence to design an institution-specific mapping.';$('run-proposal').disabled=!d.entry.mapped;$('proposal-question').disabled=!d.entry.mapped;$('proposal-result').innerHTML=d.model?`<div class="proposal-explanation"><span class="sample-label">UNAPPROVED LOCAL MODEL PROPOSAL · ${esc(d.model.model)}</span><h3>${esc(d.model.summary)}</h3><p>${esc(d.model.rationale)}</p><p><b>Unresolved:</b> ${esc(d.model.limitations)}</p><p class="execution-contract"><b>Executed controls:</b> only category and source scope can be changed by this model. Exclusion conditions remain ${esc(pretty(d.changes.find(c=>c.label==='Exclusion conditions')?.after||{}))}; MDRM applicability remains ${esc(pretty(d.changes.find(c=>c.label==='MDRM-specific applicability')?.after||{}))}. The CASE expression and records above are the calculation source of truth.</p><p class="muted">Source IDs: ${d.model.citations.map(esc).join(', ')}. The generated explanation may be inaccurate; verify source meaning using Report evidence.</p></div>`:'';}
-$('proposal-form').onsubmit=async e=>{e.preventDefault();const d=state.entry;if(!d?.entry.mapped)return;const code=d.entry.code,p=params(),button=$('run-proposal');button.disabled=true;status('proposal-status','Reviewing instruction evidence with the local model, then executing validated candidate logic…');try{const result=await post('/api/implementation',{...p,code,use_model:true,change_key:state.context?.key,question:$('proposal-question').value||undefined});if(state.code!==code||p.document!==params().document||p.baseline!==params().baseline)return;await selectCode(code);status('proposal-status',`${result.model.model} · ${(result.model.elapsed_ms/1000).toFixed(1)}s · CASE, record contributions and lineage refreshed. Proposal requires source verification.`);}catch(error){status('proposal-status',error.message,true);}finally{button.disabled=!state.entry?.entry.mapped;}};
-function sourceTable(rows,columns){return `<div class="table-scroll"><table><thead><tr>${columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+columns.map(c=>`<td>${esc(typeof row[c]==='number'?num(row[c]):row[c])}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;}
-function renderRecords(){const d=state.entry,r=d.result;const columns=d.columns.map(c=>c.name);$('source-records').innerHTML=`<div class="card"><div class="section-heading"><div><span class="eyebrow">RECORD-LEVEL PROOF</span><h2>Reconcile the reporting difference</h2></div><span class="unit-label">${esc(d.units)}</span></div><p>${r.records.filter(row=>row.delta!==0).length} records contribute ${sign(r.delta)}. Rows excluded under both CASE expressions contribute zero.</p><div class="table-scroll"><table><thead><tr><th>Record / source table</th><th>Existing contribution</th><th>Test contribution</th><th>Change in contribution</th><th>Why counted or excluded?</th></tr></thead><tbody>${r.records.map(row=>`<tr class="${row.delta?'contributing':''}"><td><b>${esc(row.record_id)}</b><small>${esc(row._table)}</small></td><td>${num(row.baseline)}</td><td>${num(row.proposed)}</td><td><b>${sign(row.delta)}</b></td><td class="record-reason">${esc(recordExplanation(row))}<details><summary>Inspect each predicate</summary>${['baseline','proposed'].map(side=>`<b>${side==='baseline'?'Existing logic':'Test logic'}</b><ul>${(row.predicate_evaluations?.[side]||[]).map(t=>`<li>${t.pass?'✓ Pass':'✕ Fail'} · ${esc(t.field)} = ${esc(pretty(t.actual))}; expected ${esc(pretty(t.expected))}</li>`).join('')}</ul>`).join('')}</details></td></tr>`).join('')}</tbody><tfoot><tr><th>Reconciled output</th><th>${num(r.baseline)}</th><th>${num(r.proposed)}</th><th>${sign(r.delta)}</th><th>Sum of record contribution changes</th></tr></tfoot></table></div></div><details class="card"><summary>Source files, raw records and column definitions</summary><span class="eyebrow">PHYSICAL INPUTS & SCHEMA</span><h2>Source tables and records</h2><div class="field-dictionary">${d.columns.map(c=>`<div><code>${esc(c.name)}</code><span>${esc(c.type)} · ${esc(c.role)}</span><p>${esc(c.description)}</p></div>`).join('')}</div>${d.sources.map((s,index)=>`<section class="source-section"><div class="section-heading"><div><h3>${esc(s.table)}</h3><span class="muted">${esc(s.filename||s.path)} · ${esc(s.format.toUpperCase())} · ${s.row_count} rows</span></div><a class="button secondary small" href="${d.entry.mapped?'/api/implementation/sources/'+encodeURIComponent(s.id)+'/download':'/api/reporting-dictionary/source?'+new URLSearchParams(params())}">Download input ↓</a></div>${sourceTable(s.rows,columns)}${d.entry.mapped?`<form class="source-upload" data-source="${esc(s.id)}"><label>Replace sample input<input type="file" name="file" accept=".csv,.parquet" required></label><button class="button secondary small">Validate & recalculate</button><span class="muted">Same displayed schema · versioned by content hash</span></form>`:'<p class="muted">Generated CSV contains staging examples for all discovered MDRMs. This preview shows only the selected identifier.</p>'}</section>`).join('')}<p id="source-status" class="status" role="status"></p></details>`;$('source-records').querySelectorAll('[data-source]').forEach(form=>form.onsubmit=async e=>{e.preventDefault();const code=state.code,b=form.querySelector('button');b.disabled=true;try{await api('/api/implementation/sources/'+encodeURIComponent(form.dataset.source),{method:'POST',body:new FormData(form)});await selectCode(code);status('source-status','Source validated. CASE calculations, lineage and record reconciliation use the new file. Run the model again for a new proposal.');}catch(error){status('source-status',error.message,true);}finally{b.disabled=false;}});}
-function renderEvidence(){const d=state.entry,refs=deduplicateEvidence(d.entry.references||[]),primary=refs.find(r=>r.kind==='form'&&r.method==='explicit_pdf'&&r.item===d.entry.item)||refs.find(r=>r.kind==='instructions'&&r.item===d.entry.item)||refs[0],others=refs.filter(r=>r!==primary),definition=d.entry.definition;
-const refButton=(r,index)=>`<button class="evidence-card" data-evidence="${index}"><b>${esc(r.schedule+' · '+(r.item||'General reference'))}</b><p>${esc(r.title)}</p><span>${esc(r.kind==='validation_edit'?'Published validation check':r.kind==='form'?'Reporting form':'Instructions')} · ${esc(r.version)} · PDF ${r.page} ↗</span></button>`;
-$('entry-evidence').innerHTML=`<div class="card simplified-evidence"><span class="eyebrow">REPORT EVIDENCE</span><h2>${esc(d.entry.code)} · ${esc(d.entry.label)}</h2>${connectionCard()}<p>Start with the original report line. Validation checks and dictionary metadata are supporting references.</p>${primary?refButton(primary,refs.indexOf(primary)):'<p>No primary report reference resolved.</p>'}<div class="evidence-actions"><button id="evidence-comparison" class="button secondary">Compare instruction versions →</button><button id="evidence-question" class="button secondary">Ask about this item →</button></div><details class="supporting-evidence"><summary>Additional PDF references (${others.length})</summary><div class="evidence-cards">${others.map(r=>refButton(r,refs.indexOf(r))).join('')}</div></details>${definition?`<details class="supporting-evidence"><summary>Dictionary definition and metadata</summary><h3>${esc(definition.name)}</h3><p>${esc(definition.excerpt)}</p><small>Metadata validity: ${esc(definition.start)} → ${definition.end?.startsWith('9999')?'open ended':esc(definition.end)} · Local MDRM metadata</small></details>`:''}</div>`;
-wireConnection($('entry-evidence'));$('entry-evidence').querySelectorAll('[data-evidence]').forEach(b=>b.onclick=()=>{const r=refs[Number(b.dataset.evidence)];openPdf(r.document,r.page,d.entry.code+' · '+r.schedule+' '+r.item,evidenceHighlight(d.entry,r));});$('evidence-comparison').onclick=()=>{go('review');const change=state.analysis?.changes.find(c=>matchesEntry(c,d.entry));if(change){$('change-schedule').value=d.entry.schedule;$('change-search').value='';$('change-alignment').value='';filterChanges();chooseChange(change);}else status('run-status','Run the comparison to find this item in the selected instruction versions.');};$('evidence-question').onclick=()=>{go('assistant');$('chat-question').value=`What does Schedule ${d.entry.schedule}, item ${d.entry.item||'general guidance'} require for ${d.entry.code}? Include exclusions and applicability conditions.`;};}
-function rememberGraphLink(from,to){const origin=state.entry.entry,checks=origin.validation_checks||[],incoming=origin.referenced_by_checks||[],outgoing=incoming.filter(c=>c.target_code===to),input=checks.filter(c=>(c.referenced_codes||[]).includes(to));state.graphTrail={from,to,input:outgoing.length?from:to,target:outgoing.length?to:from,checks:outgoing.length?outgoing:input,document:params().document};}
-function connectionCard(){const t=state.graphTrail,code=state.entry?.entry.code;if(!t||![t.from,t.to].includes(code))return '';const previous=t.from===code?t.to:t.from;return `<div class="connection-card"><span class="eyebrow">CONNECTION YOU FOLLOWED</span><p>${t.shared_member?`<b>${esc(t.from)}</b> and <b>${esc(t.to)}</b> appear in the same published validation check (${esc(t.checks[0]?.id)}).`:`<b>${esc(t.input)}</b> is referenced by a published check for <b>${esc(t.target)}</b>.`}</p><p>This is a validation relationship, not a calculation or confirmed regulatory change.</p><div class="evidence-actions"><button class="button secondary small" data-connection-back="${esc(previous)}">Return to ${esc(previous)} ↔</button>${t.checks.map((c,i)=>`<button class="button secondary small" data-connection-pdf="${i}">Edit ${esc(c.id)} · PDF ${c.page} ↗</button>`).join('')}</div></div>`;}
-function wireConnection(root){root.querySelectorAll('[data-connection-back]').forEach(b=>b.onclick=()=>selectCode(b.dataset.connectionBack));root.querySelectorAll('[data-connection-pdf]').forEach(b=>b.onclick=()=>{const t=state.graphTrail,c=t.checks[Number(b.dataset.connectionPdf)];openPdf(c.document||t.document,c.page,'Published edit '+c.id,{mark:[t.input,t.target].join(',')});});}
-function renderCypher(){const d=state.entry;if(!d)return;const q=JSON.stringify,doc=q(params().document),code=q(d.entry.code),snapshot=`snapshot:${doc}`,queries={checks:`MATCH p=(m:AtlasNode {${snapshot},atlas_id:${code}})-[:ATLAS_RELATIONSHIP {kind:'VALIDATED_BY'}]->(check)-[:ATLAS_RELATIONSHIP {kind:'REFERENCES_MDRM'}]->(input)\nWHERE all(n IN nodes(p) WHERE n.snapshot=${doc})\nRETURN p LIMIT 50;\n\nMATCH p=(m:AtlasNode {${snapshot},atlas_id:${code}})<-[:ATLAS_RELATIONSHIP {kind:'REFERENCES_MDRM'}]-(check)<-[:ATLAS_RELATIONSHIP {kind:'VALIDATED_BY'}]-(target)\nWHERE all(n IN nodes(p) WHERE n.snapshot=${doc})\nRETURN p LIMIT 50;`,lineage:`MATCH p=(m:AtlasNode {${snapshot},atlas_id:${code}})-[:ATLAS_RELATIONSHIP*1..5]->(s:AtlasNode)\nWHERE s.kind='source' AND all(n IN nodes(p) WHERE n.snapshot=${doc})\nRETURN p LIMIT 50;`,evidence:`MATCH (e:AtlasNode {${snapshot}})-[r:ATLAS_RELATIONSHIP]->(m:AtlasNode {${snapshot},atlas_id:${code}})\nWHERE r.kind IN ['EXPLICIT_CODE','CATALOG_MAPPING','REPORTED_AS']\nRETURN e,r,m LIMIT 100;`,blast:`MATCH (m:AtlasNode {${snapshot},atlas_id:${code}})-[:ATLAS_RELATIONSHIP {kind:'CALCULATED_BY'}]->(r)-[:ATLAS_RELATIONSHIP {kind:'READS'}]->(c)\nMATCH (other:AtlasNode {${snapshot}})-[:ATLAS_RELATIONSHIP {kind:'CALCULATED_BY'}]->(r2)-[:ATLAS_RELATIONSHIP {kind:'READS'}]->(c)\nWHERE other.kind='mdrm'\nRETURN DISTINCT other.atlas_id AS affected_mdrm,c.label AS shared_field LIMIT 100;`,history:`MATCH (a:AtlasNode {${snapshot}})-[r:ATLAS_RELATIONSHIP]->(b:AtlasNode {${snapshot}})\nWHERE r.kind IN ['REVISED_IN','UNCHANGED_IN','PRECEDES']\nRETURN a,r,b LIMIT 100;`,gaps:`MATCH (m:AtlasNode {${snapshot},kind:'mdrm'})\nOPTIONAL MATCH (m)-[:ATLAS_RELATIONSHIP {kind:'CALCULATED_BY'}]->(r)\nRETURN m.atlas_id AS mdrm,r.dictionary_type AS sample_mapping_type,r.label AS calculation LIMIT 200;`};$('cypher-code').textContent=queries[$('neo-query').value];}
-$('neo-query').onchange=renderCypher;$('copy-query').onclick=async()=>{try{await navigator.clipboard.writeText($('cypher-code').textContent);status('neo-status','Copied. Paste the query into Neo4j Browser after refreshing the snapshot.');}catch{status('neo-status','Select and copy the query text, then paste it into Neo4j Browser.');}};$('sync-graph').onclick=async()=>{const b=$('sync-graph');b.disabled=true;status('neo-status','Synchronizing versioned evidence and dictionary relationships…');try{const result=await post('/api/documents/'+params().document+'/neo4j',{});status('neo-status',`Snapshot refreshed · ${num(result.nodes)} nodes · ${num(result.relationships)} relationships.`);}catch(error){status('neo-status',error.message,true);}finally{b.disabled=false;}};
-$('bottom-up').onclick=()=>{state.direction='bottom';state.opened=[];applyAudience();renderResultMetrics();renderLineage();selectView('lineage');};$('top-down').onclick=()=>{state.direction='top';state.opened=[];applyAudience();renderResultMetrics();renderLineage();selectView('lineage');};
-$('return-comparison').onclick=()=>go('review');$('export-analysis').onclick=()=>download(state.analysis,'FRY9C-change-review.json');['dictionary-scope','dictionary-schedule'].forEach(id=>$(id).onchange=renderDictionaryList);$('dictionary-search').oninput=()=>{$('impact-search').value=$('dictionary-search').value;renderDictionaryList();};$('impact-search').oninput=()=>{$('dictionary-search').value=$('impact-search').value;renderDictionaryList();};$('impact-to-dictionary').onclick=()=>go('dictionary');['change-schedule','change-alignment','change-search'].forEach(id=>$(id)[id==='change-search'?'oninput':'onchange']=filterChanges);
+$('return-comparison').onclick=()=>go('review');$('export-comparison-excel').onclick=e=>exportExcel(e.currentTarget,$('comparison-export-status'),'comparison',state.analysis,'FRY9C-change-review.xlsx');$('export-analysis').onclick=()=>download(state.analysis,'FRY9C-change-review.json');['dictionary-scope','dictionary-schedule'].forEach(id=>$(id).onchange=renderDictionaryList);$('dictionary-search').oninput=renderDictionaryList;['change-alignment','change-semantic','change-search'].forEach(id=>$(id)[id==='change-search'?'oninput':'onchange']=filterChanges);
+$('change-schedule').onchange = () => {
+    rankingScope = $('change-schedule').value ? 'selected' : 'all';
+    filterChanges();
+    refreshRanking();
+};
 function openPdf(document,page,title,highlight){state.pdf={document,page,title,highlight,total:state.documents.find(d=>d.id===document)?.pages||page};renderPdf();if(!$('pdf-dialog').open)$('pdf-dialog').showModal();}
 function renderPdf(){const p=state.pdf;$('pdf-title').textContent=p.title;$('pdf-page').textContent='PDF page '+p.page+' of '+p.total;$('pdf-image').src=`/api/documents/${p.document}/pages/${p.page}.png${p.highlight?'?'+new URLSearchParams(p.highlight):''}`;$('pdf-original').href=`/api/documents/${p.document}/pdf#page=${p.page}`;$('pdf-prev').disabled=p.page<=1;$('pdf-next').disabled=p.page>=p.total;}
-$('pdf-close').onclick=()=>{$('pdf-dialog').close();$('pdf-image').removeAttribute('src');};$('pdf-prev').onclick=()=>{state.pdf.page--;renderPdf();};$('pdf-next').onclick=()=>{state.pdf.page++;renderPdf();};$('upload-open').onclick=()=>$('upload-dialog').showModal();$('upload-close').onclick=()=>$('upload-dialog').close();$('upload-form').onsubmit=async e=>{e.preventDefault();$('upload-save').disabled=true;status('upload-status','Extracting document sections and source references…');try{const r=await api('/api/documents',{method:'POST',body:new FormData(e.target)});invalidate();await loadLibrary(r.id);$('upload-dialog').close();go('review');status('run-status',r.kind==='instructions'?'Version indexed. Select a baseline and run analysis.':'Companion document indexed. Matching effective-date references are available in the dictionary.');}catch(error){status('upload-status',error.message,true);}finally{$('upload-save').disabled=false;}};
-function renderChatContext(){const doc=state.documents.find(d=>d.id===params().document),entry=state.entry?.entry;$('assistant-context').innerHTML=`<span class="tiny-label">SOURCE SCOPE</span><strong>${esc(doc?.version||'')} · instructions</strong><small>${esc(entry?.code||'Report-wide question')}</small>`;const schedule=entry?.schedule||'HC-C',item=entry?.item||'9.a',questions=[`Which requirement applies to ${entry?.code||'Schedule HC-C item 9.a'}, including its parent applicability conditions?`,`Explain the CASE logic, source tables and record difference for ${entry?.code||'BHCKJ454'}.`,`What is included and excluded in Schedule ${schedule}, item ${item}?`,`Which reporting conditions apply to Schedule ${schedule}, item ${item}?`,`Explain ${entry?.code||'Schedule HC-C item 9.a'} and cite its instruction evidence.`];$('chat-starters').innerHTML=questions.map((q,index)=>`<button data-starter="${index}">${esc(q)} <span>↗</span></button>`).join('');$('chat-starters').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('chat-question').value=questions[Number(b.dataset.starter)];$('chat-question').focus();});}
-$('chat-form').onsubmit=async e=>{e.preventDefault();const question=$('chat-question').value.trim();if(!question)return;const scope=params().document;$('chat-thread').querySelector('.chat-welcome')?.remove();$('chat-thread').insertAdjacentHTML('beforeend',`<article class="chat-message user">${esc(question)}</article>`);$('chat-question').value='';$('chat-send').disabled=true;status('chat-status',$('answer-mode').value==='fast'?'Retrieving source evidence…':'Retrieving evidence and generating a cited local-model explanation…');try{const r=await post('/api/qa',{question,scope,mode:$('answer-mode').value,history:state.history,context:{code:state.code,schedule:state.entry?.entry.schedule,item:state.entry?.entry.item,baseline:params().baseline,change_key:state.context?.key}});if(scope!==params().document)return;const turn=state.history.length;$('chat-thread').insertAdjacentHTML('beforeend',`<article class="chat-message answer"><span class="tiny-label">${esc(r.mode||r.model)}</span><p>${esc(r.answer).replace(/\n/g,'<br>').replace(/\[(\d+|D|M)\]/g,(_,id)=>`<button class="inline-citation" data-answer-ref="${turn}:${id}">[${id}]</button>`)}</p>${r.limitations?`<p class="answer-limit">${esc(r.limitations)}</p>`:''}${r.context?`<div class="answer-context"><b>Resolved context:</b> ${esc([r.context.code,r.context.schedule,r.context.item].filter(Boolean).join(' · ')||'Report-wide research')}${r.context.dictionary?'<span> [D] Executed sample dictionary · '+esc(r.context.dictionary.run_id)+'</span>':''}${r.context.mdrm_definition?'<span>[M] Local MDRM metadata: '+esc(r.context.mdrm_definition.name)+'</span>':''}</div>`:''}<div class="answer-sources">${r.sources.map((s,index)=>`<div class="answer-source"><button id="citation-${turn}-${index}">[${s.id}] ${esc(s.schedule+' · '+s.item)} · PDF ${s.page} ↗</button><small>${esc(s.filename||'')} · ${esc(s.version||'')}</small><details><summary>Inspect retrieved passage</summary><p>${esc(s.text||'')}</p></details></div>`).join('')}</div></article>`);r.sources.forEach((s,index)=>$(`citation-${turn}-${index}`).onclick=()=>openPdf(s.document,s.page,s.schedule+' '+s.item));$('chat-thread').querySelectorAll(`[data-answer-ref^="${turn}:"]`).forEach(b=>b.onclick=async()=>{const id=b.dataset.answerRef.split(':')[1];if(id==='D'||id==='M'){if(r.context?.code&&state.dictionary.items.some(e=>e.code===r.context.code)){go('dictionary');await selectCode(r.context.code);selectView(id==='D'?'logic':'evidence');}}else{const s=r.sources.find(s=>String(s.id)===id);if(s)openPdf(s.document,s.page,s.schedule+' '+s.item);}});state.history.push({role:'user',content:question},{role:'assistant',content:r.answer});status('chat-status',`${r.model} · ${(r.elapsed_ms/1000).toFixed(1)}s · verify applicability against the original evidence`);}catch(error){status('chat-status',error.message,true);}finally{$('chat-send').disabled=false;$('chat-thread').scrollTop=$('chat-thread').scrollHeight;}};
-$('new-chat').onclick=()=>{state.history=[];$('chat-thread').innerHTML='<div class="chat-welcome"><h2>Ask. Inspect. Verify.</h2><p>Start a new source-grounded investigation.</p></div>';status('chat-status','');};$('chat-to-dictionary').onclick=()=>go('dictionary');document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>selectView(b.dataset.view));loadLibrary().catch(error=>status('run-status',error.message,true));
+$('pdf-close').onclick=()=>{$('pdf-dialog').close();$('pdf-image').removeAttribute('src');};$('pdf-prev').onclick=()=>{state.pdf.page--;renderPdf();};$('pdf-next').onclick=()=>{state.pdf.page++;renderPdf();};$('upload-open').onclick=()=>$('upload-dialog').showModal();$('upload-close').onclick=()=>$('upload-dialog').close();$('upload-form').onsubmit=async e=>{e.preventDefault();$('upload-save').disabled=true;status('upload-status','Extracting document sections and source references…');try{const r=await api('/api/documents',{method:'POST',body:new FormData(e.target)});invalidate();await loadLibrary(r.id);$('upload-dialog').close();go('review');status('run-status',r.duplicate?'These instructions are already indexed for '+shortVersion(r.version)+'.':'Instructions indexed for '+shortVersion(r.version)+'. Select a baseline and compare versions.');}catch(error){status('upload-status',error.message,true);}finally{$('upload-save').disabled=false;}};
+function activeChatScope() {
+    if (state.page === 'review') {
+        const section = state.change?.after || state.change?.before;
+        return section ? {schedule:section.schedule,item:section.item,change_key:state.change.key,...(reviewFocus?.code?{code:reviewFocus.code}:{})} : {};
+    }
+    const entry = state.entry?.entry;
+    return entry ? {code:entry.code,schedule:entry.schedule,item:entry.item} : {};
+}
 
-function changeReviewTab(view){$('mdrm-attribution').hidden=view!=='impact';$('pdf-evidence').hidden=view!=='pdf';$('impact-tab').classList.toggle('active',view==='impact');$('pdf-tab').classList.toggle('active',view==='pdf');}
-function renderMdrmOverview(){const rows=(state.analysis?.mdrm_impacts?.items||[]),direct=rows.filter(r=>r.changes.some(c=>c.basis==='direct_item')),inherited=rows.filter(r=>r.changes.some(c=>c.basis==='inherited_scope'));$('mdrm-overview').innerHTML=`<div class="attribution-overview"><div><span class="eyebrow">REPORT-WIDE MDRM ATTRIBUTION</span><h3>${num(rows.length)} MDRMs are linked to changed line-item requirements</h3><p>${direct.length} direct item associations · ${inherited.length} inherited-item associations. ${state.analysis?.mdrm_impacts?.scope_candidates?.length||0} other identifiers have only broad schedule/guidance context; these are not counted as item-level impacts. Select an instruction below for model interpretation and traceable MDRM candidates.</p></div><button id="browse-all-mdrms" class="button secondary small">Browse every MDRM →</button></div><details class="mdrm-overview-list"><summary>Inspect MDRM-to-change associations</summary><input id="overview-search" type="search" placeholder="Find an MDRM across all changed requirements" aria-label="Find affected MDRM"><div id="overview-rows"></div></details>`;$('browse-all-mdrms').onclick=()=>{$('dictionary-scope').value='all';renderDictionaryList();go('dictionary');};const render=()=>{const q=$('overview-search').value.toUpperCase(),filtered=rows.filter(r=>r.code.includes(q)).sort((a,b)=>Number(b.changes.some(c=>c.basis==='direct_item'))-Number(a.changes.some(c=>c.basis==='direct_item'))||a.code.localeCompare(b.code));$('overview-rows').innerHTML=filtered.slice(0,60).map(r=>`<button data-overview-code="${esc(r.code)}"><b>${esc(r.code)}</b><span>${r.changes.length} linked changed section(s)</span><small>${esc(r.changes[0].schedule+' '+r.changes[0].item)}</small><span>Trace lineage →</span></button>`).join('')+(filtered.length>60?'<p class="muted">Showing 60 identifiers. Refine the search to inspect any MDRM.</p>':'');$('overview-rows').querySelectorAll('[data-overview-code]').forEach(b=>b.onclick=()=>{const r=rows.find(r=>r.code===b.dataset.overviewCode),c=r.changes.find(c=>c.basis==='direct_item')||r.changes[0];handoff({schedule:c.schedule,item:c.item,key:c.key,title:c.title,origin:'MDRM impact attribution',codes:[r.code]},r.code);});};$('overview-search').oninput=render;render();}
-async function loadChangeMdrms(change,token){const p=params(),path='/api/change-mdrms?'+new URLSearchParams({before:p.baseline,after:p.document,key:change.key});try{const result=await api(path);if(token!==state.requests.change)return;renderChangeMdrms(result,true);const explained=await api(path+'&explain=1');if(token!==state.requests.change)return;renderChangeMdrms(explained,false);}catch(error){if(token===state.requests.change)$('mdrm-attribution').innerHTML=`<div class="empty error">${esc(error.message)}</div>`;}}
-function renderChangeMdrms(result,loading){const assessment=result.assessment,labels={direct_item:'Direct item association',inherited_scope:'Parent applicability',explicit_reference:'Explicit MDRM reference',validation_dependency:'Published check dependency',schedule_guidance:'Schedule-wide scope',semantic_candidate:'Model-related candidate'};let expanded=false;
- $('mdrm-attribution').innerHTML=`<div class="mdrm-impact-intro"><b>${num(result.direct_count)} MDRMs with structural evidence to review</b><span>+ ${result.model_candidates} related candidates from full-report transformer retrieval</span></div><div class="association-key"><span class="direct">Form / item evidence</span><span class="inherited">Parent applicability</span><span class="validation">Validation reference</span><span class="semantic">Model similarity only</span></div><div id="impact-explanation">${assessment?.available?`<div class="model-impact-explanation"><span class="sample-label">MODEL HYPOTHESIS · ${esc(assessment.change_type)} · VERIFY AGAINST PDF</span><h3>${esc(assessment.summary)}</h3><div class="requirement-diff"><div><small>BASELINE REQUIREMENT</small><p>${esc(assessment.baseline_requirement)}</p></div><div><small>SELECTED REQUIREMENT</small><p>${esc(assessment.selected_requirement)}</p></div></div><p class="muted"><b>Limits:</b> ${esc(assessment.limitations)} ${assessment.assessed_candidates<assessment.total_candidates?'The model explanation considered '+assessment.assessed_candidates+' of '+assessment.total_candidates+' candidates; all structural associations remain listed.':''}</p></div>`:`<div class="model-impact-pending">${loading?'The local model is interpreting the requirement change and its MDRM implications…':esc(assessment?.limitations||'Review the item associations and original evidence before interpreting impact.')}</div>`}</div><label class="impact-search">Find an MDRM candidate<input id="impact-code-search" type="search" placeholder="Filter the MDRM candidates…"></label><div id="change-mdrm-list"></div><button id="expand-impact-list" class="button text small" hidden>Show all candidates</button><p class="muted impact-method">${esc(result.note)}</p>`;
- const render=()=>{const q=$('impact-code-search').value.toUpperCase(),rows=result.items.filter(r=>r.code.includes(q));$('change-mdrm-list').innerHTML=rows.slice(0,expanded?rows.length:16).map(r=>{const entry=state.dictionary.items.find(e=>e.code===r.code),interpretation=assessment?.mdrms?.find(m=>m.code===r.code),proof=linkProof(r,result.section);return `<article class="mdrm-impact-row proof-${esc(proof.tone)}"><div class="mdrm-impact-title"><div><b>${esc(r.code)}</b><small>${esc(entry?entry.schedule+' · '+(entry.item||'Item unresolved'):'Evidence association')}</small></div><span class="impact-basis ${r.basis==='semantic_candidate'?'semantic':''}">${esc(labels[r.basis])}</span></div><div class="why-linked"><span class="proof-label">WHY LINKED · ${esc(proof.title)}</span><p>${esc(proof.text)}</p>${proof.ref?`<button class="button secondary small" data-link-proof="${esc(r.code)}">View ${proof.ref.kind==='form'?'form line':'source evidence'} · PDF ${proof.ref.page} ↗</button><small>${esc(proof.ref.version)} · ${esc(proof.ref.schedule)} ${esc(proof.ref.item)}</small>`:''}</div><details class="model-row-reason"><summary>Model interpretation · requires verification</summary><p>${esc(interpretation?.reason||r.reason)}</p></details>${interpretation?.review_action?`<div class="review-action"><b>Review action:</b> ${esc(interpretation.review_action)}</div>`:''}<div class="mdrm-impact-actions"><span>${r.basis==='semantic_candidate'?'Cosine relatedness '+r.score+' · uncalibrated':'Applicability and substantive change require verification'}</span><button class="button secondary small" data-impact-code="${esc(r.code)}">Trace end to end →</button></div></article>`;}).join('')||'<div class="empty">No matching MDRM candidates. Inspect the source identity or search the full dictionary.</div>';$('expand-impact-list').hidden=expanded||rows.length<=16;$('change-mdrm-list').querySelectorAll('[data-link-proof]').forEach(b=>b.onclick=()=>{const row=result.items.find(r=>r.code===b.dataset.linkProof),proof=linkProof(row,result.section),ref=proof.ref;if(ref)openPdf(ref.document,ref.page,row.code+' · association evidence',evidenceHighlight({code:row.code,...state.dictionary.items.find(e=>e.code===row.code)},ref));});$('change-mdrm-list').querySelectorAll('[data-impact-code]').forEach(b=>b.onclick=()=>handoff(state.context,b.dataset.impactCode));};$('impact-code-search').oninput=render;$('expand-impact-list').onclick=()=>{expanded=true;render();};render();}
+function renderChatContext() {
+    const doc = state.documents.find(item => item.id === params().document);
+    const scope = activeChatScope();
+    const identity = [scope.code, scope.schedule, scope.item].filter(Boolean).join(' · ');
+    $('assistant-context').textContent = [identity || 'Report-wide', doc?.version].filter(Boolean).join(' / ');
+    const prompts = [];
+    if (state.page === 'review' && reviewFocus?.code) {
+        const code = reviewFocus.code;
+        if (reviewFocus.type === 'score' && reviewFocus.node) {
+            prompts.push(`How does ${reviewFocus.node.toLowerCase()} affect the relevance score for ${code}?`,`Why did Atlas rank ${code} for this instruction?`);
+        } else if (reviewFocus.type === 'rank') {
+            prompts.push(`How was the relevance score for ${code} calculated?`, `Why did Atlas rank ${code} for this instruction?`);
+        } else {
+            prompts.push(`Why is ${code} linked to this instruction?`, reviewFocus.item ? `How was the relevance score for ${code} calculated?` : `What does ${code} report?`);
+        }
+    } else if (state.page === 'dictionary' && scope.code) {
+        prompts.push(`What does ${scope.code} report?`, `Where in the report instructions can I verify ${scope.code}?`);
+    } else if (state.page === 'review' && scope.item) {
+        prompts.push(`What changed between the selected versions for Schedule ${scope.schedule}, item ${scope.item}?`);
+    } else {
+        prompts.push('What is the purpose of the FR Y-9C report?');
+    }
+    const starters = $('chat-starters');
+    starters.innerHTML = prompts.map((prompt,index) => `<button type="button" class="button secondary small" data-prompt="${index}">${esc(prompt)}</button>`).join('');
+    starters.querySelectorAll('button').forEach(button => button.onclick = () => {
+        $('chat-question').value = prompts[Number(button.dataset.prompt)];
+        $('chat-question').focus();
+    });
+}
 
-function renderPublishedRelations(){const d=state.entry,checks=d.entry.validation_checks||[],downstream=d.entry.referenced_by_checks||[],inputs=[...new Set(checks.flatMap(e=>e.referenced_codes))],targets=[...new Set(downstream.map(e=>e.target_code))];$('published-relations').innerHTML=`<details class="card regulatory-relations"><summary>All published validation dependencies</summary><div class="section-heading"><div><span class="eyebrow">PUBLISHED REPORT VALIDATION DEPENDENCIES</span><h2>What else must be checked if this value changes?</h2></div><span class="unit-label">PDF evidence · not sample rules</span></div><p>These relationships come from the instruction PDF’s validation/edit tables. They validate reported amounts; they do not describe the bank’s source-data transformation.</p><div class="dependency-pair"><div><small>INPUT MDRMs REFERENCED BY THIS ITEM’S CHECKS</small><div class="shared-items">${inputs.slice(0,18).map(code=>`<button data-regulatory-code="${esc(code)}">${esc(code)} ↗</button>`).join('')||'<span class="muted">No referenced inputs resolved.</span>'}</div></div><div><small>OTHER TARGET CHECKS REFERENCING THIS MDRM</small><div class="shared-items">${targets.slice(0,18).map(code=>`<button data-regulatory-code="${esc(code)}">${esc(code)} ↗</button>`).join('')||'<span class="muted">No downstream check targets resolved.</span>'}</div></div></div><details class="published-checks"><summary>${checks.length} published target checks · ${downstream.length} referencing checks</summary>${checks.slice(0,20).map((e,index)=>`<article><div class="section-heading"><h3>${esc(e.type+' edit '+e.edit_number)} · ${esc(e.target_item)}</h3><button class="button secondary small" data-edit-reference="${index}">PDF ${e.page} ↗</button></div><p>${esc(e.text).replace(/\n/g,'<br>')}</p><small>Effective ${esc(e.start)} → ${esc(e.end)} · published status ${esc(e.change)}</small></article>`).join('')||'<p class="muted">No target check was extracted for this identifier. Absence is not proof that no reporting validation applies.</p>'}${checks.length>20?'<p class="muted">Showing the first 20 target checks. The exported dictionary retains all extracted checks.</p>':''}</details></details>`;$('published-relations').querySelectorAll('[data-regulatory-code]').forEach(b=>b.onclick=()=>{$('dictionary-scope').value='all';$('dictionary-search').value=b.dataset.regulatoryCode;rememberGraphLink(d.entry.code,b.dataset.regulatoryCode);renderDictionaryList();selectCode(b.dataset.regulatoryCode);});$('published-relations').querySelectorAll('[data-edit-reference]').forEach(b=>b.onclick=()=>{const e=checks[Number(b.dataset.editReference)];openPdf(e.document,e.page,e.type+' edit '+e.edit_number+' · '+e.target_code);});}
+$('assistant-launch').onclick = () => openAssistant($('assistant').hidden);
+$('assistant-close').onclick = () => openAssistant(false);
+$('assistant').addEventListener('keydown', event => {if (event.key === 'Escape') openAssistant(false);});
+function answerScoreQuestion(question) {
+    const focus = reviewFocus;
+    const item = focus?.item;
+    if (state.page !== 'review' || !focus?.code || !question.toUpperCase().includes(focus.code)) return null;
+    if (/why is .* linked/i.test(question) && focus.reason) {
+        const source = focus.proof;
+        return {answer:focus.reason+(source?' [1]':''),sources:source?[{
+            id:1,document:source.document,page:source.page,schedule:source.schedule||state.context.schedule,
+            item:source.item||state.context.item,text:source.text||focus.reason,
+        }]:[],model:'Atlas field relationships',mode:focus.label,elapsed_ms:0};
+    }
+    if (!item?.score_breakdown || !/relevance score|why did atlas rank/i.test(question)) return null;
+    const value = item.score_breakdown;
+    const format = number => number.toFixed(4);
+    const passage = item.passage;
+    const node = scoreInputs.find(input => input.name === focus.node);
+    const nodeDetail = node && question.toLowerCase().includes(node.name.toLowerCase()) ? node.detail+'\n\n' : '';
+    return {
+        answer: nodeDetail+ `${focus.code} ranked ${item.rank} for ${passage.label}.
 
-function renderImpactBrief(){const d=state.entry,b=d.impact_brief;if(!b)return;const business=state.direction==='top',rows=b.developer.regression_cases;
-$('impact-brief').innerHTML=`<div class="card impact-brief"><div class="section-heading"><div><span class="eyebrow">${business?'BUSINESS DECISION BRIEF':'DEVELOPER CHANGE BRIEF'}</span><h2>${business?'Understand the movement. Confirm the requirement.':'Scope the patch. Protect the calculation.'}</h2></div><button id="export-impact" class="button secondary small">Export impact pack ↓</button></div><p>${esc(b.status)}</p><div class="brief-grid"><div><b>${business?'What moved':'What needs attention'}</b><p>${business?`${b.business.changed_records} records explain ${sign(b.business.difference)} ${esc(b.units)}. The largest contributions are listed below.`:`${b.developer.predicate_changes.length} changed predicate groups · ${d.sources.length} source datasets · ${b.published_checks.referencing_checks} referencing published checks.`}</p></div><div><b>Reconciliation ${b.reconciliation.pass?'passed':'failed'}</b><p>Record contributions ${sign(b.reconciliation.record_difference)} = output movement ${sign(b.reconciliation.output_difference)} ${esc(b.units)}.</p></div></div>${business?`<ol>${b.business.decisions.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><div class="driver-chips">${b.business.drivers.slice(0,8).map(r=>`<span>${esc(r.record_id)} <b>${sign(r.difference)}</b></span>`).join('')||'No sample records changed.'}</div>`:`<div class="driver-chips">${b.developer.predicate_changes.map(c=>`<span><b>${esc(c.field)}</b> ${esc(pretty(c.before))} → ${esc(pretty(c.after))}</span>`).join('')||'No predicate differences.'}</div><details><summary>${rows.length} record-level regression expectations</summary><div class="table-scroll"><table><thead><tr><th>Record</th><th>Existing contribution</th><th>Test contribution</th><th>Expected difference</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.record_id)}</td><td>${num(r.expected_baseline)}</td><td>${num(r.expected_candidate)}</td><td>${sign(r.expected_difference)}</td></tr>`).join('')}</tbody></table></div><p>${esc(b.limitation)}</p></details>`}</div>`;
-$('export-impact').onclick=()=>download({...b,code:d.entry.code,versions:params(),requirement_context:state.context,rules:d.rules,evidence:d.entry.references},d.entry.code+'-impact-pack.json');}
-function renderKnowledgeNetwork(){const d=state.entry,code=d.entry.code,all=new Map();
-for(const check of d.entry.validation_checks||[])all.set(check.id+':'+check.page,check);
-for(const ref of d.entry.referenced_by_checks||[]){const target=state.dictionary.items.find(e=>e.code===ref.target_code),check=target?.validation_checks?.find(c=>c.id===ref.id&&(c.referenced_codes||[]).includes(code));if(check)all.set(check.id+':'+check.page,check);}
-const checks=[...all.values()],memberCodes=c=>[...new Set([c.target_code,...(c.referenced_codes||[])])];
-$('knowledge-network').innerHTML=`${connectionCard()}<div class="section-heading"><div><span class="eyebrow">PDF RELATIONSHIPS</span><h2>How ${esc(code)} participates in published checks</h2></div><span class="unit-label">${checks.length} extracted checks</span></div><p>These are validation expressions from the selected instructions. A check can contain conditions, inequalities, and reconciliations; membership does not establish a calculation dependency.</p><div class="report-membership"><button data-check-evidence="report"><b>FR Y-9C · ${esc(d.entry.schedule)} · ${esc(d.entry.item||'Item unresolved')}</b><span>Report location / PDF evidence ↗</span></button><span>contains reporting field</span><strong>${esc(code)}</strong></div><div class="check-neighborhood">${checks.map((c,i)=>`<section class="validation-node"><div class="check-connector">${esc(code)} participates in</div><div class="check-node-header"><div><span class="eyebrow">PUBLISHED VALIDATION CHECK</span><h3>${esc(c.type)} ${esc(c.edit_number)}</h3><small>Published row target: ${esc(c.target_code)} · PDF ${c.page}</small></div><button class="button secondary small" data-check-pdf="${i}">View PDF evidence ↗</button></div><p class="check-relation-label">References these ${memberCodes(c).length} MDRMs in its row and expression</p><div class="check-member-nodes">${memberCodes(c).map(member=>`<button class="check-member ${member===code?'selected':''}" data-check-member="${esc(member)}" data-check-index="${i}">${esc(member)}${member===code?' · selected':''}</button>`).join('')}</div><details class="check-expression"><summary>Read the condition and validation expression</summary><pre>${esc(c.text)}</pre><small>Effective ${esc(c.start)} → ${c.end==='99991231'?'open ended':esc(c.end)} · ${esc(c.version)}</small></details></section>`).join('')||'<p>No published validation checks were resolved for this identifier. This does not establish that no validations apply.</p>'}</div><details class="sample-implementation"><summary>Sample implementation lineage · ${d.entry.mapped?'configured sample':'generated example'}</summary><p>${esc(d.note)} No published validation equality is used to infer this sample CASE.</p><div class="sample-path"><button data-sample-view="records">${d.sources.map(s=>esc(s.table)).join('<br>')}<small>${d.sources.map(s=>esc(s.format.toUpperCase())).join(' / ')} source files</small></button><span>→ supplies</span><button data-sample-view="records">Input columns<small>${d.columns.filter(c=>c.role==='predicate').length} sample predicate fields</small></button><span>→ read by</span><button data-sample-view="logic">Sample CASE<small>Inspect executed SQL</small></button><span>→ calculates</span><button data-sample-view="records">${esc(code)}<small>Sample output only</small></button></div></details>`;
-wireConnection($('knowledge-network'));$('knowledge-network').querySelector('[data-check-evidence]').onclick=()=>selectView('evidence');$('knowledge-network').querySelectorAll('[data-check-pdf]').forEach(b=>b.onclick=()=>{const c=checks[Number(b.dataset.checkPdf)];openPdf(c.document,c.page,c.type+' edit '+c.edit_number,{mark:memberCodes(c).join(',')});});$('knowledge-network').querySelectorAll('[data-check-member]').forEach(b=>b.onclick=()=>{const member=b.dataset.checkMember,c=checks[Number(b.dataset.checkIndex)];if(member===code)return;state.graphTrail={from:code,to:member,input:code,target:c.target_code,checks:[c],document:c.document,shared_member:true};selectCode(member);});$('knowledge-network').querySelectorAll('[data-sample-view]').forEach(b=>b.onclick=()=>selectView(b.dataset.sampleView));}
+The model added the changed-wording contribution (${format(value.query_contribution)}), field-definition contribution (${format(value.field_contribution)}), embedding-difference contribution (${format(value.gap_contribution)}), and bias (${format(value.bias)}). Sigmoid converted the resulting raw score of ${format(value.logit)} to ${format(item.score)}.
 
+The value determines review order. The graph shows the basis for the field link separately.`,
+        sources:[],model:'Atlas relevance model',mode:'Score calculation',elapsed_ms:0,
+    };
+}
 
-function linkProof(row,section){const entry=state.dictionary.items.find(e=>e.code===row.code),refs=entry?.references||[],same=r=>r.schedule===section.schedule&&(!section.part||!r.part||r.part===section.part),matching=refs.filter(r=>same(r)&&(row.basis==='inherited_scope'?r.item?.startsWith(section.item+'.'):r.item===section.item)),form=matching.find(r=>r.kind==='form'&&r.method==='explicit_pdf'),named=matching.find(r=>r.kind==='instructions'&&r.method==='explicit_pdf'),ref=form||named||matching.find(r=>r.method==='study_catalog')||matching[0],validation=(entry?.validation_checks||[]).find(c=>(c.referenced_codes||[]).some(code=>(state.dictionary.items.find(e=>e.code===code)?.references||[]).some(r=>same(r)&&(r.item===section.item||section.item&&r.item?.startsWith(section.item+'.'))))); 
-let title,text,tone='direct';if(row.basis==='semantic_candidate'){title='Text similarity only';text='The transformer retrieved related wording. No schedule or line-item association to the selected requirement has been established by this result.';tone='semantic';}
-else if(row.basis==='inherited_scope'){title=form?'Child item printed on the form':'Child item association';text=`Changed requirement ${section.schedule} ${section.item} → child item ${ref?.item||entry?.item||'unresolved'} → ${row.code}. The parent instruction may apply to this child; substantive impact still needs review.`;tone='inherited';}
-else if(row.basis==='validation_dependency'){title='Connected through a published check';text='A published validation check references a reporting item associated with this change. This does not mean this MDRM belongs to the changed line or that its amount must change.';tone='validation';}
-else if(row.basis==='schedule_guidance'){title='Schedule-level context';text=`This MDRM has evidence in Schedule ${section.schedule}. The changed guidance is broader than an individual item; applicability has not been established.`;tone='inherited';}
-else{title=form?'Identifier printed on the report line':named?'Identifier named in instruction text':'Dictionary / item association';text=form?`The form prints ${row.code.slice(0,4)} as the column prefix and ${row.code.slice(4)} as the field identifier on ${ref.schedule} item ${ref.item}. Together they identify ${row.code}.`:named?`The instruction passage explicitly names ${row.code} under ${ref.schedule} item ${ref.item}.`:`The local item dictionary associates ${row.code} with ${section.schedule} ${section.item}. Verify the original form before treating the association as confirmed.`;}
-return {title,text,tone,ref:row.basis==='semantic_candidate'?null:row.basis==='validation_dependency'?(validation?{document:validation.document,page:validation.page,kind:'validation_edit',method:'published_edit_target',version:validation.version,schedule:validation.schedule,item:validation.target_item}:null):ref};}
+$('chat-form').onsubmit=async e=>{e.preventDefault();const question=$('chat-question').value.trim();if(!question)return;const scope=params().document;$('chat-thread').querySelector('.chat-welcome')?.remove();$('chat-thread').insertAdjacentHTML('beforeend',`<article class="chat-message user">${esc(question)}</article>`);$('chat-question').value='';$('chat-send').disabled=true;status('chat-status','Retrieving evidence for this question…');try{const r=answerScoreQuestion(question)||await post('/api/qa',{question,scope,mode:'explain',history:state.history,context:{...activeChatScope(),baseline:params().baseline}});if(scope!==params().document)return;const turn=state.history.length;$('chat-thread').insertAdjacentHTML('beforeend',`<article class="chat-message answer"><span class="tiny-label">${esc(narrative(r.mode||r.model))}</span><p>${esc(narrative(r.answer)).replace(/\n/g,'<br>').replace(/\[(\d+|D|M)\]/g,(_,id)=>`<button class="inline-citation" data-answer-ref="${turn}:${id}">[${id}]</button>`)}</p>${r.limitations?`<p class="answer-limit">${esc(narrative(r.limitations))}</p>`:''}${r.context?`<div class="answer-context"><b>Resolved context:</b> ${esc([r.context.code,r.context.schedule,r.context.item].filter(Boolean).join(' · ')||'Report-wide research')}${r.context.dictionary?'<span> [D] Executed registered calculations · '+esc(r.context.dictionary.run_id)+'</span>':''}${r.context.mdrm_definition?'<span>[M] Local MDRM metadata: '+esc(r.context.mdrm_definition.name)+'</span>':''}</div>`:''}<div class="answer-sources">${r.sources.map((s,index)=>`<div class="answer-source"><button id="citation-${turn}-${index}">[${s.id}] ${esc(s.schedule+' · '+s.item)} · PDF ${s.page} ↗</button><small>${esc(s.filename||'')} · ${esc(s.version||'')}</small><details><summary>Inspect retrieved passage</summary><p>${esc(s.text||'')}</p></details></div>`).join('')}</div></article>`);r.sources.forEach((s,index)=>$(`citation-${turn}-${index}`).onclick=()=>openPdf(s.document,s.page,s.schedule+' '+s.item));$('chat-thread').querySelectorAll(`[data-answer-ref^="${turn}:"]`).forEach(b=>b.onclick=async()=>{const id=b.dataset.answerRef.split(':')[1];if(id==='D'||id==='M'){if(r.context?.code&&state.dictionary.items.some(e=>e.code===r.context.code)){go('dictionary');await selectCode(r.context.code);selectView(id==='D'?'logic':'evidence');}}else{const s=r.sources.find(s=>String(s.id)===id);if(s)openPdf(s.document,s.page,s.schedule+' '+s.item);}});state.history.push({role:'user',content:question},{role:'assistant',content:r.answer});status('chat-status',`${r.model} · ${(r.elapsed_ms/1000).toFixed(1)}s · verify applicability against the original evidence`);}catch(error){status('chat-status',error.message,true);}finally{$('chat-send').disabled=false;$('chat-thread').scrollTop=$('chat-thread').scrollHeight;}};
+$('new-chat').onclick=()=>{state.history=[];$('chat-thread').innerHTML='<div class="chat-welcome"><h2>Ask about the report</h2><p>Start a new source-grounded investigation.</p></div>';status('chat-status','');};document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));loadLibrary(new URLSearchParams(location.search).get('document')).catch(error=>status('run-status',error.message,true));
 
 function deduplicateEvidence(refs){const editPages=new Set(refs.filter(r=>r.kind==='validation_edit').map(r=>r.document+':'+r.page)),seen=new Set();return refs.filter(r=>{if(r.kind==='instructions'&&!r.item&&editPages.has(r.document+':'+r.page))return false;const key=[r.document,r.page,r.kind,r.key,r.item].join(':');if(seen.has(key))return false;seen.add(key);return true;});}
-
-function ruleDescription(value){if(Array.isArray(value))return value.length?value.map(v=>String(v).replaceAll('_',' ')).join(', '):'No values included';if(value&&typeof value==='object')return Object.keys(value).length?Object.entries(value).map(([k,v])=>k.replaceAll('_',' ')+' must equal '+v).join('; '):'No additional conditions';return String(value);}
-
-const investigation={data:null,step:'evidence',reverse:false,request:0,account:null,scope:'changed',finance:'reporting'};
-async function loadImpactFlow(){const host=$('impact-investigation'),request=++investigation.request;document.querySelector('#impact > .page-heading').hidden=state.code==='BHDM1766';if(state.code!=='BHDM1766'){host.hidden=true;return;}$('entry-workspace').hidden=true;host.hidden=false;host.innerHTML='<div class="card">Building the requirement → implementation → financial impact trace…</div>';try{const data=await api('/api/impact-investigation?'+new URLSearchParams(params()));if(request!==investigation.request||state.code!=='BHDM1766')return;investigation.data=data;renderImpactFlow();}catch(error){host.innerHTML=`<div class="card"><h2>Investigation unavailable for these versions</h2><p>${esc(error.message)}</p></div>`;}}
-function renderImpactFlow(){const d=investigation.data;if(!d)return;const sequence=investigation.reverse?['impact','mdrm','data','logic','evidence']:['evidence','mdrm','logic','data','impact'],labels={evidence:'Instruction change',mdrm:'Reporting item',logic:'Implementation rule',data:'Affected accounts',impact:'Financial reconciliation'},index=sequence.indexOf(investigation.step),t=d.totals,changed=d.affected_records,doc=d.requirement;
-let body='';
-if(investigation.step==='evidence')body=`<span class="eyebrow">REQUIREMENT EVIDENCE</span><h2>${doc.change_detected?'A specific exclusion now names margin loans':'No new margin-loan wording detected in this version pair'}</h2><p>The clause sits under <b>“${esc(doc.after.context)}.”</b> Read that heading together with the changed words.</p><div class="requirement-diff">${['before','after'].map(side=>{const r=doc[side];return `<section><small>${esc(r.version)} · HC-C item 4</small><p>${esc(r.clause).replace('including margin loans','<mark>including margin loans</mark>')}</p><button class="button secondary small" data-flow-pdf="${side}">Open highlighted PDF ${r.page} ↗</button></section>`;}).join('')}</div><div class="flow-conclusion"><b>Reporting interpretation</b><p>${esc(doc.interpretation)}</p><p>The investigation tests whether the existing implementation misses facilities identified as margin loans. A wording change alone does not prove the previous implementation was compliant.</p></div>`;
-if(investigation.step==='mdrm')body=`<span class="eyebrow">REPORTING CLASSIFICATION</span><h2>Review BHDM1766 against the HC-C item 4 exclusion</h2><div class="flow-mapping"><strong>HC-C · item 4</strong><span>Domestic-office C&I balance</span><strong>BHDM1766</strong></div><p>The reporting-form association identifies the field to investigate. The added margin-loan wording directs the implementation review to the exclusion predicate.</p><div class="flow-conclusion"><b>Expected routing</b><p>Facilities classified as margin loans leave the C&I population and route to HC-C item ${esc(d.mapping.destination_item)} · <b>${esc(d.mapping.destination_code)}</b>, subject to reporting applicability.</p><button class="button secondary small" id="flow-form">Verify the reporting-form identifier ↗</button></div>`;
-if(investigation.step==='logic')body=`<span class="eyebrow">IMPLEMENTATION TRACE</span><h2>The margin-loan classification drives the predicate change</h2><div class="logic-chain"><article><b>1. Derive the classification</b><p>Read <code>product_code</code>, <code>margin_indicator</code> and verified <code>use_of_proceeds_code</code> from ${esc(d.mapping.table)}.</p><pre>${esc(d.rules.classification)} AS margin_loan</pre></article><article><b>2. Update the reporting inclusion rule</b><p>The existing mapping only excludes <code>purpose_code = SECURITIES</code>. Margin facilities coded BUSINESS can therefore remain in C&I. ${doc.change_detected?'The reviewed rule adds <code>AND margin_loan = 0</code>.':'No new clause-driven predicate change is applied for this pair.'}</p><div class="requirement-diff"><section><small>Existing implementation · ${esc(doc.before.version)}</small><pre>${esc(d.rules.existing)}</pre></section><section><small>Reviewed implementation · ${esc(doc.after.version)}</small><pre>${esc(d.rules.revised).replace('AND margin_loan = 0','<mark>AND margin_loan = 0</mark>')}</pre></section></div></article><article><b>3. Attribute capital exposure to its reporting population</b><pre>RWA = exposure_at_default × risk_weight
-C&I-attributed RWA = SUM(RWA where the C&I predicate passes)</pre><p>No risk-weight change is inferred from this instruction edit.</p></article></div><details><summary>Column mappings and physical sources</summary>${d.sources.map(source=>`<div class="source-section"><h3>${esc(source.table)}</h3><small>${esc(source.filename)}</small><a class="button text small" href="/api/impact-investigation/source/${source.filename==='loan_positions.csv'?'loans':'capital'}">Download source records ↓</a><div class="field-dictionary">${source.columns.filter(c=>d.columns[c]).map(c=>`<div><code>${esc(source.table+'.'+c)}</code><small>Direct mapping → ${esc(c)}</small><p>${esc(d.columns[c])}</p></div>`).join('')}</div></div>`).join('')}<h3>Derived field mapping</h3><code>margin_loan</code><p>${esc(d.columns.margin_loan)}</p></details><details><summary>Executed SQL and input fingerprints</summary><pre>${esc(d.sql)}</pre><pre>${esc(JSON.stringify(d.source_hashes,null,2))}</pre></details>`;
-if(investigation.step==='data')body=renderAccountInvestigation(d);
-if(investigation.step==='impact')body=renderFinancialBridge(d);
-$('impact-investigation').innerHTML=`<div class="flow-header"><div><span class="eyebrow">CONNECTED IMPACT INVESTIGATION</span><h2>BHDM1766 <span>Commercial and industrial loans</span></h2><p>HC-C item 4 · ${esc(doc.before.version)} → ${esc(doc.after.version)}<br>Trace the margin-loan exclusion through BHDM1766 and its implementation.</p></div><div class="flow-tools"><button id="flow-recalculate" class="button secondary small">Recalculate</button><button id="flow-export" class="button secondary small">Export investigation ↓</button></div></div><div class="flow-entry"><button class="${!investigation.reverse?'active':''}" data-flow-direction="forward">Start from the instruction change →</button><button class="${investigation.reverse?'active':''}" data-flow-direction="reverse">Start from the financial movement →</button></div><nav class="flow-stepper" aria-label="Investigation steps">${sequence.map((step,i)=>`<button class="${step===investigation.step?'active':''}" data-flow-step="${step}" aria-current="${step===investigation.step?'step':'false'}"><span>${i+1}</span>${labels[step]}</button>`).join('')}</nav><section class="card flow-stage">${body}</section><div class="flow-navigation"><button id="flow-previous" class="button secondary" ${index===0?'disabled':''}>← ${index?labels[sequence[index-1]]:'Start'}</button><span>Step ${index+1} of ${sequence.length}</span><button id="flow-next" class="button primary" ${index===sequence.length-1?'disabled':''}>${index<sequence.length-1?labels[sequence[index+1]]:'Investigation complete'} →</button></div><details class="flow-assumptions"><summary>Implementation assumptions and run provenance</summary><p>${esc(d.mapping.status)}</p><ul>${d.mapping.assumptions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul><small>Run ${esc(d.run_id)} · source files are versioned by content hash.</small></details>`;
-const host=$('impact-investigation');wireImpactDetails(d,host);host.querySelectorAll('[data-flow-step]').forEach(b=>b.onclick=()=>{setFlowStep(b.dataset.flowStep);});host.querySelectorAll('[data-flow-direction]').forEach(b=>b.onclick=()=>{investigation.reverse=b.dataset.flowDirection==='reverse';setFlowStep(investigation.reverse?'impact':'evidence');});$('flow-previous').onclick=()=>{setFlowStep(sequence[index-1]);};$('flow-next').onclick=()=>{setFlowStep(sequence[index+1]);};$('flow-export').onclick=()=>download(d,'BHDM1766-impact-investigation.json');$('flow-recalculate').onclick=()=>loadImpactFlow();host.querySelectorAll('[data-flow-pdf]').forEach(b=>b.onclick=()=>{const r=doc[b.dataset.flowPdf];openPdf(r.document,r.page,'HC-C item 4 · exclusion of securities-purpose loans',{mark:r.explicit_margin?'margin':'',phrase:r.explicit_margin?'including margin loans|Exclude the following':'Loans for the purpose of purchasing or carrying securities|Exclude the following'});});const form=$('flow-form');if(form)form.onclick=()=>{const ref=state.entry.entry.references.find(r=>r.kind==='form'&&r.item==='4');if(ref)openPdf(ref.document,ref.page,'BHDM1766 · reporting form',{mark:'1766,BHDM1766'});};}
-
-function setFlowStep(step){investigation.step=step;renderImpactFlow();$('impact-investigation').scrollIntoView({block:'start',behavior:'smooth'});}
-
-function renderAccountInvestigation(d){const changed=d.affected_records,rows=investigation.scope==='all'?d.records:changed,selected=rows.find(r=>r.loan_id===investigation.account)||rows[0];if(selected)investigation.account=selected.loan_id;const row=selected;return `<span class="eyebrow">ACCOUNT INVESTIGATION</span><h2>Which facilities moved—and why?</h2><div class="account-overview"><strong>${changed.length}<small>reclassified facilities</small></strong><strong>${num(-d.totals.reporting_difference)}<small>transferred out of C&I · ${esc(d.units)}</small></strong><button class="button secondary small" data-detail-step="logic">Inspect the rule change ↗</button></div><div class="account-workbench"><aside><label>Account population<select id="flow-account-scope"><option value="changed" ${investigation.scope==='changed'?'selected':''}>Reclassified (${changed.length})</option><option value="all" ${investigation.scope==='all'?'selected':''}>All accounts (${d.records.length})</option></select></label><div class="account-selector">${rows.map(r=>`<button data-account="${esc(r.loan_id)}" class="${r.loan_id===row?.loan_id?'active':''}"><b>${esc(r.loan_id)}</b><span>${sign(r.reporting_difference)}</span><small>${r.reporting_difference?'Reclassified':'Unchanged'}</small></button>`).join('')||'<p>No accounts moved for these versions.</p>'}</div></aside><section class="account-inspector">${row?`<div class="section-heading"><div><span class="eyebrow">SELECTED FACILITY</span><h3>${esc(row.loan_id)}</h3></div><span class="account-status">${row.reporting_difference?'Reclassified':'Unchanged'}</span></div><div class="account-route"><div><small>Existing C&I contribution</small><strong>${num(row.existing_contribution)}</strong></div><span>→</span><div><small>Reviewed C&I contribution</small><strong>${num(row.revised_contribution)}</strong></div></div><p class="account-outcome">${esc(row.reason)}</p><ol class="account-decision"><li><b>Existing purpose-code test</b><p><code>purpose_code = ${esc(row.purpose_code)}</code>. ${row.existing_contribution?'The existing rule counted this exposure in C&I.':'The existing rule did not contribute this exposure to C&I. '+(row.secured_real_estate?'The real-estate exclusion applies.':row.booking_office_country!=='US'?'This is outside domestic-office scope.':row.purpose_code==='SECURITIES'?'The existing securities-purpose exclusion applies.':'')}</p></li><li><b>Margin classification</b><p>Product <code>${esc(row.product_code)}</code> · margin indicator <code>${row.margin_indicator}</code> · use of proceeds <code>${esc(row.use_of_proceeds_code)}</code>.</p><span class="decision-value">Derived margin_loan = ${row.margin_loan}</span></li><li><b>Reviewed reporting decision</b><p>${row.reporting_difference?`The added <code>margin_loan = 0</code> guard fails. Transfer ${num(-row.reporting_difference)} from BHDM1766 to ${esc(d.mapping.destination_code)}.`:'No contribution movement results from the reviewed predicate for this facility.'}</p></li></ol><details><summary>Capital inputs and source values</summary><div class="account-fields"><span>Drawn balance <b>${num(row.drawn_balance)}</b></span><span>EAD <b>${num(row.exposure_at_default)}</b></span><span>Risk weight <b>${num(row.risk_weight*100)}%</b></span><span>Portfolio RWA <b>${num(row.portfolio_rwa)}</b></span></div><small>${esc(d.mapping.table)} → loan_id → ${esc(d.mapping.capital_table)}<br>All amounts: ${esc(d.units)}.</small></details><button class="button secondary small" data-detail-step="impact">See where this movement reconciles →</button>`:'<p>No affected account selected. Choose “All accounts” to inspect unchanged controls.</p>'}</section></div>`;}
-function renderFinancialBridge(d){const t=d.totals,capital=investigation.finance==='capital',start=capital?t.existing_ci_rwa:t.existing_contribution,end=capital?t.revised_ci_rwa:t.revised_contribution,delta=end-start,destinationStart=capital?t.existing_portfolio_rwa-start:t.existing_securities,destinationEnd=capital?t.reviewed_portfolio_rwa-end:t.revised_securities,combinedStart=start+destinationStart,combinedEnd=end+destinationEnd;return `<span class="eyebrow">FINANCIAL RECONCILIATION</span><h2>Follow the transfer. Verify what stays unchanged.</h2><div class="recon-switch"><button data-finance="reporting" class="${!capital?'active':''}">Reporting classification</button><button data-finance="capital" class="${capital?'active':''}">RWA attribution</button></div><p>${capital?'Capital risk weights and EAD are held constant. This view shows RWA reassigned between reporting populations, not a new capital charge.':'C&I reduces because the same facilities move to securities-purpose lending. There is no loss of exposure from the portfolio.'} Amounts: ${esc(d.units)}.</p><div class="recon-bridge"><div class="bridge-end"><small>${capital?'Existing C&I-attributed RWA':'Existing BHDM1766'}</small><strong>${num(start)}</strong><span>${esc(d.requirement.before.version)}</span></div><div class="bridge-transfer"><span>Reclassified facilities</span><strong>${sign(delta)}</strong><div>${d.affected_records.map(r=>`<button data-reconcile-account="${esc(r.loan_id)}">${esc(r.loan_id)} <b>${sign(capital?r.rwa_attribution_difference:r.reporting_difference)}</b> ↗</button>`).join('')||'<span>No movement</span>'}</div></div><div class="bridge-end reviewed"><small>${capital?'Reviewed C&I-attributed RWA':'Reviewed BHDM1766'}</small><strong>${num(end)}</strong><span>${esc(d.requirement.after.version)}</span></div></div><div class="recon-destination"><div><span class="eyebrow">OFFSET DESTINATION</span><h3>${capital?'RWA attributed outside the C&I population':d.mapping.destination_code+' · securities-purpose loans'}</h3></div><div><b>${num(destinationStart)}</b><span> + ${num(destinationEnd-destinationStart)} → </span><b>${num(destinationEnd)}</b></div></div><div class="recon-proof"><div><span class="eyebrow">CONSERVATION CHECK</span><h3>${capital?'Total portfolio RWA':'Combined balance of the two reporting lines'}</h3><p>${capital?'A classification transfer changes attribution. Total capital RWA stays constant under the configured EAD and risk weights.':'C&I plus securities-purpose lending reconciles before and after the transfer. Other reporting populations are outside this subtotal.'}</p></div><strong>${num(combinedStart)} = ${num(combinedEnd)}<small>${Math.abs(combinedEnd-combinedStart)<1e-8?'✓ Reconciled':'✕ Investigate residual'}</small></strong></div><div class="recon-next"><button class="button secondary" data-detail-step="data">Inspect the facilities behind this transfer →</button><button class="button text" data-detail-step="evidence">Return to the instruction evidence ↗</button></div><details><summary>Reconciliation controls and calculation basis</summary><div class="logic-checks">${d.checks.map(c=>`<span>${c.pass?'✓':'✕'} ${esc(c.name)}</span>`).join('')}</div><p>${capital?'RWA per facility = exposure_at_default × risk_weight. Attribution follows whether the C&I reporting predicate passes.':'Reporting contribution = drawn_balance when the reporting predicate passes; otherwise zero.'}</p><small>Reporting-line balances and attributed RWA are separate measures and should not be added together.</small></details>`;}
-function wireImpactDetails(d,host){host.querySelectorAll('[data-account]').forEach(b=>b.onclick=()=>{investigation.account=b.dataset.account;renderImpactFlow();});const scope=$('flow-account-scope');if(scope)scope.onchange=()=>{investigation.scope=scope.value;investigation.account=null;renderImpactFlow();};host.querySelectorAll('[data-finance]').forEach(b=>b.onclick=()=>{investigation.finance=b.dataset.finance;renderImpactFlow();});host.querySelectorAll('[data-reconcile-account]').forEach(b=>b.onclick=()=>{investigation.account=b.dataset.reconcileAccount;investigation.scope='changed';setFlowStep('data');});host.querySelectorAll('[data-detail-step]').forEach(b=>b.onclick=()=>setFlowStep(b.dataset.detailStep));}

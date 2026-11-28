@@ -259,7 +259,7 @@ def unified_graph(document):
     from y9c_review.documents import documents, get_document
     selected=get_document(document)['document']
     for form in documents():
-        if form['kind']=='form' and form['version']==selected['version'] and form['id']!=document:
+        if form['kind']=='form' and form['version'][:7]==selected['version'][:7] and form['id']!=document:
             companion=evidence_graph(form['id'])
             base['nodes']+=companion['nodes']
             base['edges']+=companion['edges']+[{'source':document,'target':form['id'],'type':'COMPANION_FORM'}]
@@ -269,8 +269,8 @@ def unified_graph(document):
     for n in extra['nodes']:
         nodes[n['id']]={**nodes.get(n['id'],{}),**n,'implementation':True,'sample_data':implementation['sample_data'] and not n.get('page')}
     edges=base['edges']+extra['edges']+[{'source':document,'target':'implementation:report','type':'IMPLEMENTED_BY'}]
-    # Mirror the same sample dictionary contracts used by the investigation UI.
-    from y9c_review.reporting_dictionary import listing,case_query,literal
+    from y9c_review.generated_lineage import attach_generated_field
+    from y9c_review.reporting_dictionary import listing,case_query
     dictionary=listing(document)
     for entry in dictionary['items']:
         code=entry['code']
@@ -285,18 +285,7 @@ def unified_graph(document):
             rule=nodes['implementation:rule:'+code]
             rule.update(dictionary_type='configured_sample',baseline_case=case_query(implementation['config'],mapping,implementation['config']['rules']['baseline'])['expression'],candidate_case=case_query(implementation['config'],mapping,implementation['config']['rules']['proposed'])['expression'])
             continue
-        rule_id='dictionary:rule:'+code
-        nodes[code]={**nodes.get(code,{}),'id':code,'kind':'mdrm','label':code}
-        nodes[rule_id]={'id':rule_id,'kind':'logic','label':'Sample CASE · '+code,'dictionary_type':'generated_contract','sample_data':True,'baseline_case':"CASE WHEN mdrm_code = "+literal(code)+" AND baseline_eligible = 1 THEN amount_usd_thousands ELSE 0 END",'candidate_case':"CASE WHEN mdrm_code = "+literal(code)+" AND candidate_eligible = 1 THEN amount_usd_thousands ELSE 0 END"}
-        edges.append({'source':code,'target':rule_id,'type':'CALCULATED_BY'})
-        table_id='dictionary:table:reporting_positions';file_id='dictionary:source:reporting_positions'
-        nodes[table_id]={'id':table_id,'kind':'table','label':'sample.reporting_positions','sample_data':True}
-        nodes[file_id]={'id':file_id,'kind':'source','label':'reporting_positions.csv','sample_data':True,'dictionary_type':'generated_contract'}
-        edges.append({'source':table_id,'target':file_id,'type':'LOADED_FROM'})
-        for field in ('mdrm_code','amount_usd_thousands','baseline_eligible','candidate_eligible'):
-            field_id=table_id+':'+field
-            nodes[field_id]={'id':field_id,'kind':'column','label':field,'sample_data':True}
-            edges.extend([{'source':rule_id,'target':field_id,'type':'READS'},{'source':field_id,'target':table_id,'type':'COLUMN_OF'}])
+        attach_generated_field(nodes, edges, entry, selected['version'][:7])
 
     from y9c_review.regulatory_edits import checks
     for edit in checks(document):

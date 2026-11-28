@@ -5,6 +5,7 @@ and risk weights are assumptions, not extracted requirements or filed results.
 """
 import csv
 import hashlib
+import io
 import json
 import re
 import sqlite3
@@ -69,14 +70,43 @@ def requirement(document):
             'context':'Exclude the following from commercial and industrial loans',
             'explicit_margin':bool(re.search(r'including\s+margin loans',clause,re.I))}
 
+def read_investigation_rows(filename, raw, required):
+    with io.StringIO(raw.decode('utf-8-sig'), newline='') as stream:
+        reader = csv.DictReader(stream)
+        missing = set(required) - set(reader.fieldnames or ())
+        if missing:
+            raise ValueError(f'{filename} is missing columns: {", ".join(sorted(missing))}.')
+        rows = list(reader)
+    if not rows:
+        raise ValueError(f'{filename} contains no records.')
+    for line, row in enumerate(rows, start=2):
+        for field in required:
+            if not (row.get(field) or '').strip():
+                raise ValueError(f'{filename} line {line} requires {field}.')
+    return rows
+
+
 def investigate(document,baseline):
     if not baseline or baseline==document:raise ValueError('Select two different instruction versions.')
     old,new=requirement(baseline),requirement(document)
     if new['version']<=old['version']:raise ValueError('Choose a selected instruction version later than the baseline for this investigation.')
     trigger=new['explicit_margin'] and not old['explicit_margin']
-    mapping_path,loan_path,capital_path=initialize();mapping=json.loads(mapping_path.read_text())
-    with loan_path.open() as stream:loans=list(csv.DictReader(stream))
-    with capital_path.open() as stream:capital=list(csv.DictReader(stream))
+    mapping_path, loan_path, capital_path = initialize()
+    inputs = {path.name: path.read_bytes() for path in (mapping_path, loan_path, capital_path)}
+    mapping = json.loads(inputs[mapping_path.name])
+    loans = read_investigation_rows(loan_path.name, inputs[loan_path.name], FIELDS)
+    capital = read_investigation_rows(
+        capital_path.name, inputs[capital_path.name], ('loan_id', 'exposure_at_default', 'risk_weight')
+    )
+    for row in loans:
+        if any(row[key] not in ('0', '1') for key in ('margin_indicator', 'secured_real_estate')):
+            raise ValueError(f"Loan {row['loan_id']} requires classification flags of 0 or 1.")
+        try:
+            balance = float(row['drawn_balance'])
+        except ValueError as exc:
+            raise ValueError(f"Loan {row['loan_id']} requires a numeric drawn balance.") from exc
+        if not math.isfinite(balance) or balance < 0:
+            raise ValueError(f"Loan {row['loan_id']} requires a finite, nonnegative drawn balance.")
     if len({r['loan_id'] for r in loans})!=len(loans) or len({r['loan_id'] for r in capital})!=len(capital):raise ValueError('Loan IDs must be unique in each source.')
     if {r['loan_id'] for r in loans}!={r['loan_id'] for r in capital}:raise ValueError('Each loan must have exactly one capital exposure record.')
     for row in capital:
@@ -114,7 +144,7 @@ def investigate(document,baseline):
     totals['reviewed_portfolio_rwa']=sum(r['portfolio_rwa'] for r in rows)
     totals['portfolio_rwa_difference']=totals['reviewed_portfolio_rwa']-totals['existing_portfolio_rwa']
     moved=[r for r in rows if r['reporting_difference']]
-    fingerprints={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in [mapping_path,loan_path,capital_path]}
+    fingerprints={name: hashlib.sha256(raw).hexdigest() for name, raw in inputs.items()}
     metadata={'loan_id':'Unique account identifier; joins loan_positions.loan_id to exposure_risk.loan_id one-to-one.',
               'drawn_balance':'Outstanding principal in USD thousands; contributes to the reporting line.',
               'purpose_code':'Purpose classification from loan origination; the existing reporting predicate.',

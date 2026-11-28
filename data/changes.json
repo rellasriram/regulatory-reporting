@@ -47,23 +47,23 @@
     ]
   },
   "not-final-2025": {
-    "tab_kicker": "March 31, 2025 transmittal",
+    "tab_kicker": "March 2025 reporting cycle",
     "tab_title": "NDFI proposal · not final",
     "file_no": "Y9C-2025-0331-NDFI",
     "schedule": "Schedule HC-C · mentioned, not amended",
-    "deadline": "Letter date March 31, 2025",
+    "deadline": "Letter issued April 2, 2025",
     "window": "Proposal closed for comment · not adopted in this letter",
     "status": "not_in_effect",
     "status_note": "This letter tells filers to keep the current HC-C instructions. A high score here means the words overlap a loan line. It is not an instruction to implement the later revision.",
     "question": "The letter talks about new HC-C items for nondepository financial institutions. Is there anything to implement from this letter?",
-    "cite": "From the March 31, 2025 holding-company transmittal, paragraph on non-depository financial institutions. The same mailing's edit attachment is the next file.",
+    "cite": "Federal Reserve Bank of Minneapolis, April 2, 2025, holding-company letter for the March 31 reporting date, p. 2.",
     "passages": [
       {
         "id": "p-not-final",
         "label": "NDFI proposal, not final",
         "names": [],
         "text": "On October 2, 2024, the Board issued an initial Federal Register notice to implement changes to FR Y-9C reporting forms and instructions. Specifically, the proposal would collect new data items on Schedule HC-C for loans to nondepository financial institutions. The comment period ended on December 2, 2024, and the Board has not finalized the proposed revisions. Accordingly, all FR Y-9C filers should report in accordance with the current instructions until any revisions are effective.",
-        "html": "<h2>The proposal is named, and it is not in effect</h2><p>On October 2, 2024, the Board proposed new Schedule HC-C data items for loans to nondepository financial institutions. The comment period ended December 2, 2024. <ins>The Board has not finalized the proposed revisions.</ins> Filers report under the <ins>current instructions</ins> until a revision is effective. This file is the March 31, 2025 letter. The adopted text is a later file, effective March 31, 2026.</p>"
+        "html": "<h2>The proposal is named, and it is not in effect</h2><p>On October 2, 2024, the Board proposed new Schedule HC-C data items for loans to nondepository financial institutions. The comment period ended December 2, 2024. <ins>The Board has not finalized the proposed revisions.</ins> Filers report under the <ins>current instructions</ins> until a revision is effective. The April 2 letter covers the March 31, 2025 reporting date. The adopted text is a later file, effective March 31, 2026.</p>"
       }
     ],
     "prompts": [
@@ -72,7 +72,7 @@
     ]
   },
   "edit-6896": {
-    "tab_kicker": "March 31, 2025 transmittal",
+    "tab_kicker": "March 2025 reporting cycle",
     "tab_title": "HC-R quality edit 6896",
     "file_no": "Y9C-2025-0331-E6896",
     "schedule": "Schedule HC-R · Regulatory capital",
@@ -81,7 +81,7 @@
     "status": "in_effect",
     "status_note": "The attachment names one MDRM code and does not include the edit formula. Naming the code is enough to open the line. It is not enough to write the test.",
     "question": "The attachment names one edit and one target. What can actually be implemented from this letter?",
-    "cite": "From the March 31, 2025 holding-company transmittal, attachment of edit changes. Series name for BHCKD958 comes from the MDRM dictionary, not from the letter.",
+    "cite": "Federal Reserve Bank of Minneapolis, April 2, 2025, holding-company letter, Attachment III, p. 10. The MDRM dictionary supplies the series name for BHCKD958.",
     "passages": [
       {
         "id": "p-6896",

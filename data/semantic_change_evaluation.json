@@ -1,0 +1,17 @@
+{
+  "before": "2025-04-01",
+  "after": "2026-09-30",
+  "protocol": "Historical FR Y-9C instruction pair held out from synthetic training. Labels are manual passage-level judgments, not interpretations of applicability or changes to a bank's filed amounts.",
+  "cases": [
+    {"key":"HC-B::4.c.(1).a","label":"scope","basis":"The revised wording explicitly sends certain structured financial products to a different line."},
+    {"key":"HC-C::4","label":"scope","basis":"The exclusion now explicitly names margin loans as securities-purpose loans."},
+    {"key":"HC-C::M.9","label":"threshold","basis":"A note before the next numbered item specifies the $10 billion applicability threshold and its reconciliation."},
+    {"key":"HC-R::64","label":"threshold","basis":"A fixed 2 percent amount is replaced by half the most recent method 1 surcharge."},
+    {"key":"HC-N::M.7","label":"wording","basis":"The words six month receive a hyphen."},
+    {"key":"HC-R::11","label":"wording","basis":"The only wording difference inserts a space after the comma in HC-R, Part."},
+    {"key":"HC-R::16","label":"wording","basis":"The instruction corrects the spelling of Subtract."},
+    {"key":"HC-R::22","label":"wording","basis":"The instruction corrects the spelling of standardized."},
+    {"key":"HC-R::24","label":"wording","basis":"The instruction separates instruments and resulting with a space."},
+    {"key":"HC-C::9.a","label":"review","basis":"New text spans several additional pages. Review section boundaries and the actual PDF before labeling the entire extracted difference."}
+  ]
+}

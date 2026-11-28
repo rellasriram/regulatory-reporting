@@ -1,0 +1,47 @@
+{
+  "source": "Synthetic regulatory-style instruction pairs authored for training. No historical FR Y-9C passages are included.",
+  "pairs": {
+    "scope": [
+      ["Include unpaid principal on residential mortgage loans.", "Include unpaid principal on residential mortgage loans and home equity lines."],
+      ["Report accounts held by individuals.", "Report accounts held by individuals or sole proprietorships."],
+      ["Include balances from all booking offices.", "Include balances from domestic booking offices. Exclude foreign branches."],
+      ["Net accrued penalties against the balance.", "Exclude accrued penalties from the balance."],
+      ["Carry collateralized balances in this category.", "Carry collateralized balances in this category only if the borrower is an operating company."],
+      ["Report secured business credit here.", "Report secured business credit here. Reclassify securities-backed credit to the investments line."],
+      ["Include standing commitments where the bank is the issuer.", "Include standing commitments where the bank is the issuer or a confirming institution."],
+      ["Fixed rate instruments are reported here.", "Fixed rate instruments, including convertible debt before conversion, are reported here."],
+      ["Omit liquid securities held for market making.", "Omit liquid securities held for market making or held on behalf of a customer."],
+      ["Report credit granted for acquiring investments.", "Report credit granted for acquiring investments, including financing structured as advances."],
+      ["Record financing used to purchase property.", "Record financing used to purchase property, including leasehold improvements."],
+      ["Include integer-valued accounts in the positions total.", "Include integer-valued accounts in the positions total. Exclude omnibus accounts."]
+    ],
+    "threshold": [
+      ["Only entities with assets above $5 million submit this section.", "Only entities with assets above $20 million submit this section."],
+      ["Apply a conversion factor of 20 percent.", "Apply a conversion factor of 35 percent."],
+      ["Calculate the amount as 2 percent of the outstanding balance.", "Calculate the amount using half of the applicable surcharge."],
+      ["Submit the schedule if total exposure exceeds $1 billion.", "Submit the schedule if total exposure equals or exceeds $1 billion."],
+      ["Add eligible pledged assets to gross collateral.", "Deduct eligible pledged assets from gross collateral."],
+      ["Report amounts from the previous 12 months.", "Report amounts from the previous 6 months."],
+      ["Report net exposure as assets minus liabilities.", "Report net exposure as assets minus liabilities and valuation reserves."],
+      ["Entities beneath the asset threshold are exempt.", "Only entities with total assets below $50 billion are exempt."],
+      ["Report the greater of the two calculated amounts.", "Report the lesser of the two calculated amounts."],
+      ["No minimum is required to complete this detail.", "Complete this detail if aggregate liabilities exceed $100 million."],
+      ["The weighted balance equals gross assets multiplied by 0.75.", "The weighted balance equals gross assets multiplied by 0.60."],
+      ["This threshold is based on total deposits.", "This threshold is based on average deposits for the preceding quarter."]
+    ],
+    "wording": [
+      ["Report the standerd amount for the period.", "Report the standard amount for the period."],
+      ["Report the five day average.", "Report the five-day average."],
+      ["Include debtinstruments meeting the definition.", "Include debt instruments meeting the definition."],
+      ["The eligible amount is based on an end of period balance.", "The eligible amount is based on an end-of-period balance."],
+      ["Record reportable positions in Part II,Section B.", "Record reportable positions in Part II, Section B."],
+      ["Report the amount based on the consolidated closing balance.", "Use the consolidated closing balance as the amount reported."],
+      ["The institution shall submit both columns.", "The institution must complete both columns."],
+      ["Provide amounts for the period ended.", "Provide the amounts for the period ended."],
+      ["Show balances for each of these categories.", "Show balances in each of these categories."],
+      ["Add the total to the existing value.", "Add the totals to the existing value."],
+      ["A footnote is provided in the appendix.", "A footnote appears in the appendix."],
+      ["Deffered charges are shown on a separate line.", "Deferred charges are shown on a separate line."]
+    ]
+  }
+}

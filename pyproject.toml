@@ -16,6 +16,7 @@ dependencies = [
   "pymupdf>=1.26.7,<1.27",
   "numpy>=1.26",
   "pyarrow>=18,<24",
+  "XlsxWriter==3.2.9",
 ]
 
 [tool.setuptools.packages.find]

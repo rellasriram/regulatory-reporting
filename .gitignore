@@ -23,9 +23,12 @@ output/class-presentation/
 data/processed/review-vectors-*.npz
 # Keep only current walkthrough screenshots in the repository.
 output/screenshots/*
-!output/screenshots/affected-account-investigation.png
-!output/screenshots/financial-reconciliation-bridge.png
-!output/screenshots/bhdm1766-connected-flow.png
+!output/screenshots/minilm-relevance-review.png
+!output/screenshots/graph-assisted-evidence.png
+!output/screenshots/instruction-change-evidence.png
+!output/screenshots/relevance-input-evidence.png
 
 # Temporary presentation chart workbooks
 .chart-data-*/
+
+output/pipeline/

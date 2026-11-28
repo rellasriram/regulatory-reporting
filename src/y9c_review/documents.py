@@ -1,5 +1,6 @@
 """Versioned, page-cited PDF extraction. SQLite is the durable evidence graph."""
 from __future__ import annotations
+from calendar import monthrange
 import hashlib
 import json
 import re
@@ -21,6 +22,7 @@ def connect():
     db = sqlite3.connect(STORE / 'evidence.sqlite', timeout=60)
     db.row_factory = sqlite3.Row
     db.execute('CREATE TABLE IF NOT EXISTS documents (id TEXT PRIMARY KEY, metadata TEXT, sections TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS report_workspaces (report TEXT PRIMARY KEY)')
     return db
 
 def catalog():
@@ -183,9 +185,43 @@ def ingest(raw, filename, version, kind='instructions', source='upload'):
         db.execute('INSERT OR IGNORE INTO documents VALUES (?,?,?)', (identifier, json.dumps(metadata), json.dumps(sections)))
     return metadata
 
-def documents():
+def version_for_month(reporting_month):
+    """Normalize a reporting month to a sortable date."""
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}', reporting_month):
+        raise ValueError('Enter the reporting month and year.')
+    try:
+        month_start = datetime.strptime(reporting_month, '%Y-%m')
+    except ValueError:
+        raise ValueError('Enter a valid reporting month and year.') from None
+    last_day = monthrange(month_start.year, month_start.month)[1]
+    return month_start.replace(day=last_day).date().isoformat()
+
+
+def ingest_instructions(raw, filename, reporting_month):
+    version = version_for_month(reporting_month)
+    if not raw.startswith(b'%PDF-'):
+        raise ValueError('Upload a valid PDF file.')
+    with pymupdf.open(stream=raw, filetype='pdf') as pdf:
+        if pdf.needs_pass:
+            raise ValueError('Encrypted PDFs are not supported. Upload an unlocked PDF.')
+        cover = pdf[0].get_text() if len(pdf) else ''
+    # Official reporting forms use this filing instruction on the cover.
+    if re.search(r'Report\s+at\s+the\s+close\s+of\s+business', cover, re.IGNORECASE):
+        raise ValueError('This is the FR Y-9C reporting form. Upload the separate Instructions PDF.')
+    if not re.search(r'\bInstructions\b', cover, re.IGNORECASE) or not re.search(
+        r'\bFR\s+Y[-–]?9C\b', cover, re.IGNORECASE,
+    ):
+        raise ValueError('Choose the official FR Y-9C Instructions PDF with its cover page.')
+
+    return ingest(raw, filename, version, kind='instructions')
+
+
+def documents(report='fr-y9c'):
     with connect() as db:
-        return sorted([json.loads(r[0]) for r in db.execute('SELECT metadata FROM documents')], key=lambda d: (d['version'], d['created_at']), reverse=True)
+        rows = [json.loads(row[0]) for row in db.execute('SELECT metadata FROM documents')]
+    if report is not None:
+        rows = [doc for doc in rows if doc.get('report', 'fr-y9c') == report]
+    return sorted(rows, key=lambda d: (d['version'], d['created_at']), reverse=True)
 
 def get_document(identifier):
     with connect() as db:
@@ -195,9 +231,11 @@ def get_document(identifier):
 
 def compare(before, after):
     old, new = get_document(before), get_document(after)
+    if any(item['document'].get('report', 'fr-y9c') != 'fr-y9c' for item in (old, new)):
+        raise ValueError('Open the report workspace to compare these instructions.')
     if old['document']['kind'] != new['document']['kind']: raise ValueError('Compare documents of the same type.')
-    from y9c_review.comparison import comparable_sections, alignment
-    a, b = ({s['key']: s for s in comparable_sections(d['sections'])} for d in (old, new))
+    from y9c_review.comparison import review_sections, alignment
+    a, b = ({s['key']: s for s in review_sections(d)} for d in (old, new))
     changes = []
     for key in sorted(a.keys() | b.keys()):
         previous, latest = a.get(key), b.get(key)

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas · Knowledge graph</title>
+  <link rel="stylesheet" href="/project.css">
+  <link rel="stylesheet" href="/knowledge-graph.css">
+  <script defer src="/knowledge-graph.js"></script>
+</head>
+<body>
+<header class="product-header graph-header">
+  <a class="product-brand" href="/" aria-label="Atlas home"><span class="product-mark" aria-hidden="true">A</span><strong>Atlas</strong></a>
+  <nav class="graph-nav" aria-label="Workspace"><a href="/">All reports</a><a id="graph-return" href="/reports/fr-y9c">Report workspace</a><span aria-current="page">Knowledge graph</span></nav>
+</header>
+<main class="graph-page">
+  <header class="graph-intro"><div><h1>Knowledge graph</h1><p id="graph-context">Select an indexed instruction version from a report workspace.</p></div><button class="button secondary" id="graph-sync" hidden>Refresh snapshot</button></header>
+  <p id="graph-status" class="graph-status" role="status"></p>
+  <div class="graph-workspace" id="graph-workspace" hidden>
+    <aside class="graph-sidebar graph-investigations" aria-label="Guided questions">
+      <form id="graph-investigate-form">
+        <h2>Ask the graph</h2>
+        <label for="graph-question">What do you want to find?</label>
+        <select id="graph-question">
+          <option value="schedule">Which MDRMs belong to a schedule or line item?</option>
+          <option value="table">Which MDRMs read from a source table?</option>
+          <option value="sources">Which source columns does an MDRM read?</option>
+          <option value="validation">Which published checks connect to an MDRM?</option>
+        </select>
+        <div id="graph-question-scope">
+          <label for="graph-question-value" id="graph-question-value-label">Schedule</label>
+          <select id="graph-question-value"></select>
+          <div id="graph-question-item-wrap" hidden><label for="graph-question-item">Line item</label><select id="graph-question-item"></select></div>
+        </div>
+        <div id="graph-question-code-wrap" hidden><label for="graph-question-code">MDRM code</label><input id="graph-question-code" placeholder="e.g. BHCK3300" maxlength="12"></div>
+        <button class="button primary" id="graph-investigate" type="submit" disabled>Show connections</button>
+        <p id="graph-investigation-hint" role="status"></p>
+      </form>
+    <details class="graph-sidebar graph-catalog" aria-label="Nodes and relationships">
+      <summary>Browse node and relationship types</summary>
+      <div class="graph-catalog-section"><h3>Node types</h3><div id="graph-types" class="graph-type-list"></div></div>
+      <div class="graph-catalog-section"><h3 id="graph-node-heading">Nodes</h3><div id="graph-nodes" class="graph-node-list"></div><button class="button text small" id="graph-more" hidden>Load more</button></div>
+      <div class="graph-catalog-section"><h3>Relationship types</h3><div id="graph-relationships" class="graph-relationships"></div></div>
+    </details>
+    </aside>
+    <section class="graph-main" aria-labelledby="graph-canvas-title">
+      <section class="graph-pane graph-assistant-pane" aria-labelledby="graph-assistant-heading">
+        <header class="graph-pane-header"><div><h2 id="graph-assistant-heading">Graph assistant</h2><p>Ask a question about the active report. Atlas runs a read-only Cypher query and shows the matching paths.</p></div></header>
+        <div id="graph-chat-suggestions" class="graph-chat-suggestions" aria-label="Suggested questions"></div>
+        <div id="graph-chat-thread" class="graph-chat-thread" aria-live="polite"></div>
+        <form id="graph-chat-form">
+          <label class="graph-visually-hidden" for="graph-chat-question">Ask about the knowledge graph</label>
+          <input id="graph-chat-question" type="text" maxlength="500" placeholder="Which columns supply this MDRM?" required>
+          <button class="button primary" id="graph-chat-send" type="submit">Ask Atlas</button>
+        </form>
+      </section>
+      <section class="graph-pane graph-answers" id="graph-answers" hidden aria-labelledby="graph-answer-title">
+        <header class="graph-pane-header"><div><h2 id="graph-answer-title">Connections found</h2><p id="graph-answer-summary"></p></div></header>
+        <div id="graph-answer-rows" class="graph-query-output"></div>
+      </section>
+      <section class="graph-pane">
+        <header class="graph-pane-header">
+          <div><h2 id="graph-canvas-title">Graph explorer</h2><p id="graph-crumbs"></p></div>
+          <div class="graph-actions">
+            <button class="button secondary small" id="graph-root">Reset to report</button>
+            <button class="button secondary small" id="graph-up">Drill up</button>
+            <button class="button secondary small" id="graph-down">Drill down</button>
+          </div>
+        </header>
+        <div class="graph-tools">
+          <form id="graph-search-form"><label class="graph-visually-hidden" for="graph-search">Search graph</label><input id="graph-search" placeholder="Find a schedule, line item, or MDRM" type="search" required><button class="button secondary small">Search</button></form>
+          <label class="graph-filter">Expand relationships <select id="graph-expansion-type"><option value="">All types</option></select></label>
+          <div class="graph-actions"><button type="button" class="button secondary small" id="graph-zoom-out" aria-label="Zoom out">−</button><button type="button" class="button secondary small" id="graph-zoom-in" aria-label="Zoom in">+</button><button type="button" class="button secondary small" id="graph-fit">Fit</button></div>
+        </div>
+        <div id="graph-search-results" class="graph-search-results" hidden></div>
+        <div class="graph-surface"><canvas id="graph-canvas" tabindex="0" aria-label="Graph of nodes and directional relationships. Right-click a node for actions."></canvas><p id="graph-empty" hidden>No graph entities returned. Scalar results appear below.</p></div>
+        <div class="graph-scene-actions"><p>Right-click a node for actions. Drag the background to pan.</p><button type="button" class="button text small" id="graph-node-actions" aria-haspopup="menu" aria-expanded="false" aria-controls="graph-node-menu">Node actions</button></div>
+        <div id="graph-node-menu" class="graph-node-menu" role="menu" aria-label="Selected node actions" hidden>
+          <div id="graph-menu-title" aria-hidden="true"></div>
+          <button type="button" role="menuitem" data-node-action="up">Drill up <small>Incoming relationships</small></button>
+          <button type="button" role="menuitem" data-node-action="down">Drill down <small>Outgoing relationships</small></button>
+          <button type="button" role="menuitem" data-node-action="focus">Focus on this node <small>Show its immediate neighborhood</small></button>
+          <button type="button" role="menuitem" data-node-action="isolate">Show only this node</button>
+          <button type="button" role="menuitem" data-node-action="remove">Remove from scene</button>
+        </div>
+        <div id="graph-selection" class="graph-selection" aria-live="polite"></div>
+        <div id="graph-data-preview" class="graph-data-preview" hidden></div>
+        <div id="graph-neighbors" class="graph-neighbors" aria-label="Nodes in the current graph"></div>
+      </section>
+      <section class="graph-pane graph-query">
+        <header class="graph-pane-header"><div><h2>Cypher</h2><p>Atlas provides <code>$snapshot</code> for the current report version. Queries are read-only.</p></div></header>
+        <form id="graph-query-form"><label for="graph-query">Query</label><textarea id="graph-query" rows="5" spellcheck="false" required></textarea>
+          <div class="graph-actions"><button class="button primary" id="graph-run">Run query</button><button class="button secondary" type="button" id="graph-example">Load example</button></div>
+        </form>
+        <p id="graph-query-status" role="status"></p>
+        <div id="graph-query-output" class="graph-query-output"></div>
+      </section>
+    </section>
+  </div>
+</main>
+</body>
+</html>
