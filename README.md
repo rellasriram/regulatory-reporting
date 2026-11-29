@@ -10,12 +10,16 @@ Run these steps from the repository root after cloning. The results run uses CPU
 
 ### 1. Install Python dependencies
 
+Check that Python 3.12 is available before creating the virtual environment. On macOS or Linux, run `python3.12 --version`. In Windows PowerShell, run `py -3.12 --version`. The command should print `Python 3.12.x`.
+
+If the command is missing, install Python 3.12 or add an existing Python 3.12 installation to your terminal's `PATH`. Open a new terminal and repeat the version check before continuing. On macOS or Linux, if `python3 --version` already reports Python 3.12, you can use `python3` in the first line below.
+
 On macOS or Linux:
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+python3.12 -m venv .venv &&
+source .venv/bin/activate &&
+python -m pip install -r requirements.txt &&
 python -m pip install -e . --no-deps
 ```
 
